@@ -286,6 +286,22 @@ export function noticeHolds(notice, row) {
   return !!row.routesTo && !!row.dateText && n.includes(`\`${row.routesTo}\``) && n.includes(flat(row.dateText));
 }
 
+/** A date as Google's page writes one ("December 1, 2026"). */
+const GOOGLE_DATE = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/;
+
+/**
+ * 0.4.9 (R2): may the generator keep this notice on its row? It gives the row's route target (in code marks), and either
+ * the row's date as the page writes it (noticeHolds) or no date at all. On the page read 2026-12-03 both notices of the
+ * routed Gemini 2.5 ids say in the present tense that the requests route, and name no date; a notice that names another
+ * date than its row's still stops the generator. The card quotes the row beside any notice that does not hold its date
+ * (noticeHolds), so the date is printed from the row.
+ * @param {string} notice  @param {{ routesTo?: string, dateText?: string }} row
+ */
+export function noticeKept(notice, row) {
+  if (noticeHolds(notice, row)) return true;
+  return !!row.routesTo && flat(notice).includes(`\`${row.routesTo}\``) && !GOOGLE_DATE.test(flat(notice));
+}
+
 /**
  * R1, R2: the notices of Google's page, read from its callouts and its tables — `notices`, one per routed row a callout
  * names: { id, section, notice }; `stops`, a callout this version does not read, in words with its text and its rows; and
@@ -310,7 +326,12 @@ export function googleNotices(dep) {
       stops.push(`a callout ${where} names ${ids.map((i) => `\`${i}\``).join(', ')}; this version reads a notice under a section heading only\n  notice: ${c.text}`);
       continue;
     }
-    const section = tables.filter((r) => r.h2 === c.h2 && (r.h3 ?? null) === c.h3);
+    // 0.4.9 (R2): a callout under a "## " heading with no "### " above it reads the tables of its whole "## " section: its
+    // own table first, then those under its "### " headings. On the page read 2026-12-03 the callouts for `gemini-2.5-pro`
+    // and `gemini-2.5-flash` stay under "## Gemini 2.5 Pro models" and "## Gemini 2.5 Flash models" while their rows moved
+    // under "### Deprecated models" of the same section. A callout under a "### " heading reads that table only, as before.
+    const own = tables.filter((r) => r.h2 === c.h2 && (r.h3 ?? null) === c.h3);
+    const section = c.h3 === null ? [...own, ...tables.filter((r) => r.h2 === c.h2 && r.h3 !== null)] : own;
     const rowOf = (id) => section.find((r) => (r.cells[0] ?? '').includes(`\`${id}\``));
     const routeOf = (r) => (/rout/i.test(r.cells[3] ?? '') ? (/`([^`]+)`/.exec(r.cells[3]) ?? [])[1] : undefined);
     const named = ids.map((id) => ({ id, r: rowOf(id) })).filter((x) => x.r);
@@ -328,15 +349,16 @@ export function googleNotices(dep) {
     }
     for (const { id, r } of routed) {
       const to = routeOf(r);
-      if (!noticeHolds(c.text, { routesTo: to, dateText: r.cells[2] ?? '' })) {
-        stops.push(`the notice ${where} names \`${id}\` and does not give its row's route target \`${to}\` and its date "${flat(r.cells[2] ?? '')}"\n  notice: ${c.text}\n  row: ${lineOf(r)}`);
+      if (!noticeKept(c.text, { routesTo: to, dateText: r.cells[2] ?? '' })) {
+        stops.push(`the notice ${where} names \`${id}\` and does not give its row's route target \`${to}\` and its date "${flat(r.cells[2] ?? '')}" (or, 0.4.9, the target and no date)\n  notice: ${c.text}\n  row: ${lineOf(r)}`);
         continue;
       }
       if (notices.some((n) => n.id === id)) {
         stops.push(`\`${id}\` is named by a second callout ${where}; this version reads one notice per row\n  notice: ${c.text}`);
         continue;
       }
-      notices.push({ id, section: c.h3 ? `${c.h2} › ${c.h3}` : c.h2, notice: c.text });
+      // 0.4.9 (R2): the section is the row's own (until 0.4.9 the callout's, which was the same)
+      notices.push({ id, section: r.h3 ? `${r.h2} › ${r.h3}` : r.h2, notice: c.text });
     }
     for (const { id } of named.filter((x) => !routeOf(x.r)))
       notes.push(`google: the notice ${where} also names \`${id}\`, a row of that table whose requests do not route; it is not that row's notice`);

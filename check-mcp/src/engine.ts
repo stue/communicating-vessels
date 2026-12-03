@@ -649,6 +649,8 @@ function ledgerLine(a: {
   // own word can say; whether or not the page was read in this run (until 0.4.7 the tense came from the read day alone)
   const lapsed = (d: string | undefined) => d !== undefined && d > readOn && daysUntil(a.today, d) < 0;
   const ago = (d: string) => distanceWords(a.today, d);
+  // 0.4.9 (R4): a "not before" date that is before the day of the run, whatever the day the page was read
+  const floorPassed = (d: string | undefined) => d !== undefined && daysUntil(a.today, d) < 0;
   const on = `On ${P}'s own API, ${shown}`;
   const display = displayNameRow(row);
   let title: string;
@@ -677,7 +679,9 @@ function ledgerLine(a: {
           : `${on} has its requests routed to \`${row.routesTo}\`${date && !past ? ` from ${date}` : ''}`;
       break;
     case 'scheduled for shutdown':
-      title = `${on} is scheduled for shutdown not before ${floor ?? date}${lapsed(floor ?? date) ? `, ${ago((floor ?? date)!)}` : ''}`;
+      // 0.4.9 (R4): a floor before the run carries its distance whether or not it was past on the day the page was read
+      // (until 0.4.9 only a floor after the read day did; one already past then printed "not before <date>" alone)
+      title = `${on} is scheduled for shutdown not before ${floor ?? date}${floorPassed(floor ?? date) ? `, ${ago((floor ?? date)!)}` : ''}`;
       break;
     case 'listed': {
       // 0.4.2 Amendment A1: the page lists the id with no date and no deprecation word — said in the page's own words.
@@ -713,7 +717,7 @@ function ledgerLine(a: {
             ? `${on} is deprecated, and its page gives a shutdown date of ${date}, ${ago(date)}`
             : `${on} is deprecated and shuts down on ${date}`;
       } else if (floor) {
-        title = `${on} is deprecated; shutdown not before ${floor}${lapsed(floor) ? `, ${ago(floor)}` : ''}`;
+        title = `${on} is deprecated; shutdown not before ${floor}${floorPassed(floor) ? `, ${ago(floor)}` : ''}`;
       } else {
         title = `${on} is deprecated`;
       }
@@ -731,6 +735,18 @@ function ledgerLine(a: {
   const def = defText && definitionStateIn(a.pages, { provider: row.provider, word: row.word }).state !== 'changed' ? defText : undefined;
   // 0.4.4 (R6): the page by its own title
   if (def) parts.push(`${pageName(row.provider, DEFINITION_PAGE[row.provider]!)} (${DEFINITION_PAGE[row.provider]}): “${def}”`);
+  // 0.4.9 (R3): a row whose word is this check's reading of its date (`wordBy: 'date'`, OpenAI's table of past deprecations,
+  // which has no status column) says so on the card, with the heading it sits under and where its date falls from the run.
+  // The four image rows dated Dec 1, 2026 moved there by 2026-12-03 from the upcoming table, where their row said
+  // "Deprecated"; until 0.4.9 only `--model-facts` said the word was the check's.
+  if (row.wordBy === 'date' && (date ?? floor)) {
+    const d = (date ?? floor)!;
+    const n = daysUntil(a.today, d);
+    const when = n === 0 ? 'is the day of this run' : n < 0 ? `is ${-n} day${n === -1 ? '' : 's'} before this run` : `is ${n} day${n === 1 ? '' : 's'} after this run`;
+    parts.push(
+      `Its row sits under the page's heading “${row.table ?? 'Past deprecations'}” and gives a shutdown date and no status: the date, ${d}, ${when}, and “${row.word}” is this check's reading of it.`,
+    );
+  }
   if (row.word === 'legacy' && row.pointedTo) {
     parts.push(`When ${P} announced it (${row.announced}), the name pointed to \`${row.pointedTo}\`.`);
   }
@@ -796,8 +812,10 @@ function providerLifecycleLine(shown: string, p: ModelProfile): Line | undefined
 // ── 0.4.5 (R4): an Active row of a provider's status table ──────────────
 /**
  * The days a page's notice period runs before a retirement: the line about an Active row's date prints only when the
- * floor has passed or lies this many days or fewer after the run. Anthropic's page, read 2026-11-20T05:02:18Z: "providing
- * at least 60 days’ notice before model retirement for publicly released models" (the sentence the line quotes).
+ * floor has passed or lies this many days or fewer after the run. Anthropic's page, read 2026-12-03T13:02:49Z: "For publicly
+ * released models, Anthropic gives at least 60 days’ notice before retirement." (the sentence the line quotes; 0.4.9, R6 —
+ * until 0.4.8 "providing at least 60 days’ notice before model retirement for publicly released models", read
+ * 2026-11-20T05:02:18Z, which left the page by 2026-12-01; the number is the same).
  */
 export const ACTIVE_WINDOW_DAYS = 60;
 

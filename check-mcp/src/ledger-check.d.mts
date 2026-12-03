@@ -32,6 +32,8 @@ export declare function pageTextOf(file: string, raw: string): string;
 /** 0.4.8 (R1, R2): Google's callouts, and the notice each routed row carries. */
 export declare function googleCallouts(dep: string): { h2: string | null; h3: string | null; text: string }[];
 export declare function noticeHolds(notice: string, row: { routesTo?: string; dateText?: string }): boolean;
+/** 0.4.9 (R2): a notice the generator keeps — its row's target and its date, or its target and no date. */
+export declare function noticeKept(notice: string, row: { routesTo?: string; dateText?: string }): boolean;
 export declare function googleNotices(dep: string): { notices: { id: string; section: string; notice: string }[]; stops: string[]; notes: string[] };
 
 /** 0.4.6 (R6): the generator's table parsers, exported. */

@@ -13,14 +13,15 @@ const listedLine = (id: string) => runCheck(ex(id)).findings.find((f) => f.title
 
 describe('B1 — the listed line says what the model is', () => {
   it('a row in a family’s main table: "among its current models"', () => {
-    expect(listedLine('gemini-4-argon')?.title).toBe(
-      "On Google's own API, `gemini-4-argon` has no shutdown date announced: Google's Gemini deprecations page lists it among its current models",
+    // 0.4.9: `gemini-4-neon` (until 0.4.9 `gemini-4-argon`, which the page read 2026-12-03 routes to `gemini-4-carbon`)
+    expect(listedLine('gemini-4-neon')?.title).toBe(
+      "On Google's own API, `gemini-4-neon` has no shutdown date announced: Google's Gemini deprecations page lists it among its current models",
     );
   });
 
   it('a row under Preview models: "among its preview models", with the replacement clause as before', () => {
     expect(listedLine('gemini-3.1-flash-live-preview')?.title).toBe(
-      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-3.8-live`",
+      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-4-live`",
     );
   });
 
@@ -43,6 +44,7 @@ describe('B1 — the listed line says what the model is', () => {
       expect(f?.severity, r.id).toBe('info');
     }
     // 0.4.5: Google's page read 2026-11-20T05:02:18Z lists two more (`gemini-4-neon`, `models/genie-4`; until 0.4.5: 20)
-    expect(by).toEqual({ 'current models': 22, 'preview models': 9, 'preview agents': 3 });
+    // 0.4.9: the page read 2026-12-03: `gemini-4-live` and `gemini-4-live-translate` added, `gemini-4-argon` no longer listed (it routes): 23
+    expect(by).toEqual({ 'current models': 23, 'preview models': 9, 'preview agents': 3 });
   });
 });

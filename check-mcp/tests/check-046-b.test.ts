@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCheck, destinationSentence, distanceWords, type Finding } from '../src/engine.js';
+import { runCheck, destinationSentence, distanceWords, idSpans, type Finding } from '../src/engine.js';
 import { ExtractSchema, type Extract } from '../src/extract.js';
 import { LEDGER } from '../src/lifecycle-ledger.js';
 import { renderModelFacts } from '../src/model-facts.js';
@@ -121,12 +121,12 @@ describe('B2 — no line says what a page lacks', () => {
   it('the line a catalog Legacy word gives an Active row keeps the page’s notice sentence, said as the page’s', () => {
     const [f] = about(lines(ex('claude-haiku-4-5-20251001')), 'claude-haiku-4-5-20251001');
     expect(f!.title).toContain('lists it as Active, with a tentative retirement date of “Not sooner than October 15, 2026”');
-    expect(f!.detail).toContain("Anthropic's model deprecations page says “Anthropic notifies customers with active deployments for models with upcoming retirements, providing at least 60 days’ notice before model retirement for publicly released models.”");
+    expect(f!.detail).toContain("Anthropic's model deprecations page says “For publicly released models, Anthropic gives at least 60 days’ notice before retirement.”");
     expect(f!.detail).not.toContain('No retirement is announced');
   });
   it('the near-date line: the page lists it Active, and says its notice sentence', () => {
     const [f] = about(lines(ex('claude-mythos-5'), READ, '2027-06-05'), 'claude-mythos-5');
-    expect(f!.detail).toMatch(/^Anthropic's model deprecations page lists it as Active, and says “Anthropic notifies customers/);
+    expect(f!.detail).toMatch(/^Anthropic's model deprecations page lists it as Active, and says “For publicly released models, Anthropic gives at least 60 days’ notice/);
   });
   it('a far-date line names the page that lists it', () => {
     const [f] = about(lines(ex('claude-opus-5-5')), 'claude-opus-5-5');
@@ -184,8 +184,11 @@ describe('B5 — one id, one code span', () => {
     expect(f!.title).not.toContain('`gpt-live-transcribe or gpt-transcribe`');
   });
   it('three ids: three spans, the page’s commas and “or” kept', () => {
+    // 0.4.9: no row of the pages read 2026-12-03 names three ids (`dall-e-2`'s replacement, read 2026-11-25 as the cell below,
+    // is now a link to OpenAI's image generation guide), so the cell is given to the function the line names ids with
+    expect(idSpans('gpt-image-2, gpt-image-1, or gpt-image-1-mini')).toBe('`gpt-image-2`, `gpt-image-1`, or `gpt-image-1-mini`');
     const [f] = about(lines(ex('dall-e-2')), 'dall-e-2');
-    expect(f!.title).toContain('its page names `gpt-image-2`, `gpt-image-1`, or `gpt-image-1-mini`');
+    expect(f!.title).toContain('for its replacement the page says “Image generation guide”');
   });
   it('`--model-facts` names each id in its own span', () => {
     expect(renderModelFacts('whisper-1', { pages: OFFLINE, today: TODAY })).toContain('replacement the page names: `gpt-live-transcribe` or `gpt-transcribe`');

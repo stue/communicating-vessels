@@ -23,9 +23,18 @@ describe('C3 — line kinds with no test of their own until now', () => {
   });
 
   it('lifecycle, deprecated with its requests routed to another model from a date', () => {
-    const f = find(run([{ id: 'made-up.ts:1', model: 'gemini-2.5-flash', platform: 'provider-api' }], { pages: READ }), 'gemini-2.5-flash')!;
+    // 0.4.9: `gemini-4-argon`, whose page read 2026-12-03 gives December 15, 2026 (until 0.4.9 `gemini-2.5-flash`, whose date,
+    // December 1, 2026, is before the re-read, so its line now says its requests are routed, as the next test reads)
+    const f = find(run([{ id: 'made-up.ts:1', model: 'gemini-4-argon', platform: 'provider-api' }], { pages: READ, today: '2026-12-03' }), 'gemini-4-argon')!;
     expect(f.confidence).toBe('certain');
-    expect(f.title).toBe("On Google's own API, `gemini-2.5-flash` is deprecated; from 2026-12-01 its requests route to `gemini-3.5-flash-lite`");
+    expect(f.title).toBe("On Google's own API, `gemini-4-argon` is deprecated; from 2026-12-15 its requests route to `gemini-4-carbon`");
+  });
+
+  it('lifecycle, deprecated with its requests routed to another model, the page’s date before the page was read', () => {
+    // 0.4.9: the page read 2026-12-03 gives December 1, 2026 for `gemini-2.5-flash`; the line says the requests are routed
+    const f = find(run([{ id: 'made-up.ts:1', model: 'gemini-2.5-flash', platform: 'provider-api' }], { pages: READ, today: '2026-12-03' }), 'gemini-2.5-flash')!;
+    expect(f.confidence).toBe('certain');
+    expect(f.title).toBe("On Google's own API, `gemini-2.5-flash` is deprecated; its requests are routed to `gemini-3.5-flash-lite`");
   });
 
   it('B6 — the output-cap line on a partner platform is likely and says whose figure it is', () => {

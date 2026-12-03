@@ -9,7 +9,7 @@ The dates on this page apply to Anthropic-operated platforms: the Claude API, [C
 
 ## Notifications
 
-Anthropic notifies customers with active deployments for models with upcoming retirements, providing at least 60 days’ notice before model retirement for publicly released models.
+Before a model retires, Anthropic announces the retirement on this page. For publicly released models, Anthropic gives at least 60 days’ notice before retirement.
 
 ## Model status
 

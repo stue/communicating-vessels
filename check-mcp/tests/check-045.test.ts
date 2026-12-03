@@ -63,8 +63,9 @@ const ACTIVE: [string, string][] = [
   ['claude-haiku-5-5', 'Not sooner than October 7, 2027'],
   ['claude-haiku-4-5-20251001', 'Not sooner than October 15, 2026'],
 ];
-const NOTICE =
-  'Anthropic notifies customers with active deployments for models with upcoming retirements, providing at least 60 days’ notice before model retirement for publicly released models.';
+// 0.4.9 (R6): the page's sentence as read 2026-12-03 (until 0.4.8: "Anthropic notifies customers with active deployments for
+// models with upcoming retirements, providing at least 60 days’ notice before model retirement for publicly released models.")
+const NOTICE = 'For publicly released models, Anthropic gives at least 60 days’ notice before retirement.';
 const FINE_TUNES = 'Fine-tuned versions of the models listed above follow the same shutdown schedule as their underlying base models.';
 
 // ── R3 — the ledger carries every row of Anthropic's status table ──────────
@@ -235,7 +236,7 @@ describe('R4 (e) — where the catalog carries the provider’s word too, one li
     expect(f.title.split('2026-11-02').length - 1).toBe(1);
     expect(f.title.indexOf('(read 2026-11-02)')).toBeLessThan(f.title.indexOf("Anthropic's model deprecations page"));
     // 0.4.7: the re-read of 2026-11-25 (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20)
-    expect(f.detail).toMatch(/That page was read in this run \(2026-11-25 \d{2}:\d{2} UTC\); the model page was not, and its word is as the catalog read it on 2026-11-02\./);
+    expect(f.detail).toMatch(/That page was read in this run \(2026-12-03 \d{2}:\d{2} UTC\); the model page was not, and its word is as the catalog read it on 2026-11-02\./);
     expect(f.basis).toContain(ANTHROPIC);
     expect(f.basis).toMatch(/model deprecations page, read in this run/);
   });

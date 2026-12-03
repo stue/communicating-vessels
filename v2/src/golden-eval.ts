@@ -340,7 +340,10 @@ export interface GoldenEvalOptions {
   winOrTieThreshold?: number;
   /** Latency hard floor: candidate p50 ≤ ratio × incumbent p50. Default 3. */
   latencyFloorRatio?: number;
-  /** Minimum judged cases for a non-inconclusive verdict. Default 5. */
+  /**
+   * Minimum judged cases for a non-inconclusive verdict. Default 10 (filing 12-03 R5: ten judged
+   * cases before the eval says anything — the measured-perf writer's floor; was 5).
+   */
   minJudgeableCases?: number;
   /** What fired the eval. Default 'manual' (Stage 1). */
   triggerSource?: 'manual' | 'supply' | 'price' | 'demand' | 'fallback' | 'control';
@@ -761,7 +764,7 @@ export async function runGoldenEval(
   const limit = opts.limit ?? 50;
   const threshold = opts.winOrTieThreshold ?? 0.8;
   const latencyFloorRatio = opts.latencyFloorRatio ?? 3;
-  const minJudgeable = opts.minJudgeableCases ?? 5;
+  const minJudgeable = opts.minJudgeableCases ?? 10;
   const judgeModel = opts.judgeModel ?? DEFAULT_JUDGE_MODEL;
   const notes: string[] = [];
 

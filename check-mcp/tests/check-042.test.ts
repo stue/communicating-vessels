@@ -93,7 +93,7 @@ describe('0.4.2 R1 — the ledger, re-read from all four providers', () => {
 
   it('a card on gpt-5 names the replacement OpenAI’s page names now', () => {
     const f = runCheck(ex('gpt-5')).findings.find((x) => x.title.includes('`gpt-5`'));
-    expect(f?.title).toContain('`gpt-6.1-sol`');
+    expect(f?.title).toContain('`gpt-6.2-sol`'); // 0.4.9: the page read 2026-12-03 (until 0.4.9: `gpt-6.1-sol`)
     expect(f?.title).not.toContain('gpt-5.6-sol');
   });
 });

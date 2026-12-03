@@ -1914,7 +1914,36 @@ const PROFILES_RAW: ModelProfile[] = [
     // when the seat records why — never on this field.
     // HEAD OF THREE STARTER CHAINS (hunt / summarize / classify) on the alpha.127 build day: the page's
     // `deprecated` was a routing question for the seat, answered by alpha.130 (the heads moved; status above).
-    providerLifecycle: { status: 'deprecated', readOn: '2026-11-03', url: 'https://aistudio.google.com/docs/models/gemini-2.5-flash', retirementFloor: '2026-12-01', replacement: 'gemini-3.5-flash-lite' },
+    // 2026-12-01 — re-read on the day of the floor (the 12-02 filing, R4 and Amendment A 4: the word wins, never the
+    // date). Model page 2026-12-01T13:02:25Z (HTTP 200, 8,403 B), Versions row: "Deprecated: `gemini-2.5-flash`
+    // (effective December 1, 2026, automatically routed to `gemini-3.5-flash-lite`)". Caution box, whole: "Gemini 2.5
+    // Flash (`gemini-2.5-flash`) is deprecated and is no longer available to select in Google AI Studio (API access is
+    // limited to existing users until December 1, 2026). Effective December 1, 2026, all API requests to
+    // `gemini-2.5-flash` will automatically route to Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) and be billed at
+    // Gemini 3.5 Flash-Lite rates." Deprecations page 2026-12-01T13:02:25Z (HTTP 200, 18,826 B), Gemini 2.5 Flash
+    // models table: `gemini-2.5-flash` · "June 17, 2025" · "December 1, 2026" · "`gemini-3.5-flash-lite`
+    // (`gemini-2.5-flash` is no longer available in Google AI Studio; effective December 1, 2026, API requests to
+    // `gemini-2.5-flash` will automatically route to `gemini-3.5-flash-lite`)".
+    // Tonight (Amendment C of the 12-02 filing) the pages were rewritten. Model page 2026-12-01T19:15:22Z (HTTP 200,
+    // 4,732 B), Versions row: "Deprecated: `gemini-2.5-flash` (automatically routed to `gemini-3.5-flash-lite`)";
+    // caution box: "API requests to `gemini-2.5-flash` automatically route to the replacement model, Gemini 3.5
+    // Flash-Lite (`gemini-3.5-flash-lite`), at Gemini 3.5 Flash-Lite rates. Update your model string to
+    // `gemini-3.5-flash-lite` …". Deprecations page 2026-12-01T19:15:23Z (HTTP 200, 18,641 B), replacement cell:
+    // "`gemini-3.5-flash-lite` (`gemini-2.5-flash` is deprecated and is no longer available in Google AI Studio.
+    // Effective December 1, 2026, the endpoint automatically routes API requests to `gemini-3.5-flash-lite`.)". The
+    // pricing page (19:15:21Z) has no section for this model any more.
+    // Why `deprecated`, from tonight's pages: the Versions row says Deprecated (above); the model page answers 200;
+    // the deprecations page lists the id under `### Deprecated models` (Shutdown date "December 1, 2026") and says
+    // near its top: "Already-shutdown models and agents are listed under the **Deprecated models** and **Deprecated
+    // agents** sections." And ours: kgauto's own call at 2026-12-01T19:01Z with its own key was answered 200 with
+    // `modelVersion: gemini-2.5-flash`; the same call to `gemini-2.5-pro` was answered 404, "no longer available to
+    // new users" (`seat/flight/receipts/2026-12-01-gemini-2.5-on-the-reroute-day.json`). The word stays `deprecated`
+    // under R4 and Amendment A 3: a model page that still answers, with the word Deprecated on it. The next read
+    // weighs `retired`. So `deprecated`, floor and replacement unchanged; only readOn moves.
+    // (was, as the reason: "in the table of models with a shutdown date, not under "Deprecated models"" — true of the
+    // 13:02:25Z copy, where the row sat above the `### Deprecated models` heading; not true at 19:15:23Z.)
+    // (was: readOn '2026-11-03', until 2026-12-01.)
+    providerLifecycle: { status: 'deprecated', readOn: '2026-12-01', url: 'https://aistudio.google.com/docs/models/gemini-2.5-flash', retirementFloor: '2026-12-01', replacement: 'gemini-3.5-flash-lite' },
     // alpha.124 — read 2026-10-24 on https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash — the page says 'Inputs: Text, images, video, audio' (no PDF on the page).
     inputModalities: ['text', 'image', 'audio', 'video'],
     maxContextTokens: 1_048_576,
@@ -2141,7 +2170,36 @@ const PROFILES_RAW: ModelProfile[] = [
     // (/ Shut down); Stable and Preview — served, not deprecated — are written `active`. `status` above is
     // unchanged: it moves on a measurement (golden eval), on the provider's `retired`, or when the seat
     // records why — never on this field.
-    providerLifecycle: { status: 'deprecated', readOn: '2026-11-03', url: 'https://aistudio.google.com/docs/models/gemini-2.5-pro', retirementFloor: '2026-12-01', replacement: 'gemini-3.8-flash' },
+    // 2026-12-01 — re-read on the day of the floor (the 12-02 filing, R4 and Amendment A 4: the word wins, never the
+    // date). Model page 2026-12-01T13:02:25Z (HTTP 200, 8,312 B), Versions row: "Deprecated: `gemini-2.5-pro`
+    // (effective December 1, 2026, automatically routed to `gemini-3.8-flash`)". Caution box, whole: "Gemini 2.5 Pro
+    // (`gemini-2.5-pro`) is deprecated and is no longer available to select in Google AI Studio (API access is limited
+    // to existing users until December 1, 2026). Effective December 1, 2026, all API requests to `gemini-2.5-pro` will
+    // automatically route to Gemini 3.8 Flash (`gemini-3.8-flash`) and be billed at Gemini 3.8 Flash rates."
+    // Deprecations page 2026-12-01T13:02:25Z (HTTP 200, 18,826 B), Gemini 2.5 Pro models table: `gemini-2.5-pro` ·
+    // "June 17, 2025" · "December 1, 2026" · "`gemini-3.8-flash` (`gemini-2.5-pro` is no longer available in Google AI
+    // Studio; effective December 1, 2026, API requests to `gemini-2.5-pro` will automatically route to
+    // `gemini-3.8-flash`)".
+    // Tonight (Amendment C of the 12-02 filing) the pages were rewritten. Model page 2026-12-01T19:15:23Z (HTTP 200,
+    // 4,573 B), Versions row: "Deprecated: `gemini-2.5-pro` (automatically routed to `gemini-3.8-flash`)"; caution
+    // box: "API requests to `gemini-2.5-pro` automatically route to the replacement model, Gemini 3.8 Flash
+    // (`gemini-3.8-flash`), at Gemini 3.8 Flash rates. Update your model string to `gemini-3.8-flash` …".
+    // Deprecations page 2026-12-01T19:15:23Z (HTTP 200, 18,641 B), replacement cell: "`gemini-3.8-flash`
+    // (`gemini-2.5-pro` is deprecated and is no longer available in Google AI Studio. Effective December 1, 2026, the
+    // endpoint automatically routes API requests to `gemini-3.8-flash`.)". The pricing page (19:15:21Z) has no
+    // section for this model any more.
+    // Why `deprecated`, from tonight's pages: the Versions row says Deprecated (above); the model page answers 200;
+    // the deprecations page lists the id under `### Deprecated models` (Shutdown date "December 1, 2026") and says
+    // near its top: "Already-shutdown models and agents are listed under the **Deprecated models** and **Deprecated
+    // agents** sections." And ours: kgauto's own call at 2026-12-01T19:01Z with its own key was answered 200 with
+    // `modelVersion: gemini-2.5-flash`; the same call to `gemini-2.5-pro` was answered 404, "no longer available to
+    // new users" (`seat/flight/receipts/2026-12-01-gemini-2.5-on-the-reroute-day.json`). The word stays `deprecated`
+    // under R4 and Amendment A 3: a model page that still answers, with the word Deprecated on it. The next read
+    // weighs `retired`. So `deprecated`, floor and replacement unchanged; only readOn moves.
+    // (was, as the reason: "in the table of models with a shutdown date, not under "Deprecated models"" — true of the
+    // 13:02:25Z copy, where the row sat above the `### Deprecated models` heading; not true at 19:15:23Z.)
+    // (was: readOn '2026-11-03', until 2026-12-01.)
+    providerLifecycle: { status: 'deprecated', readOn: '2026-12-01', url: 'https://aistudio.google.com/docs/models/gemini-2.5-pro', retirementFloor: '2026-12-01', replacement: 'gemini-3.8-flash' },
     // alpha.124 — read 2026-10-24 on https://ai.google.dev/gemini-api/docs/models/gemini-2.5-pro — the page says 'Inputs: Audio, images, video, text, and PDF'.
     inputModalities: ['text', 'image', 'audio', 'video', 'pdf'],
     maxContextTokens: 1_048_576,
@@ -4274,7 +4332,12 @@ const PROFILES_RAW: ModelProfile[] = [
     // versionAdded UNSET; registry-only (no chain row).
     // (No closing brace may sit between `id` and `provider`.)
     id: 'gemini-4-carbon',
-    verifiedAgainstDocs: '2026-11-11',
+    // 2026-12-01 — the model page re-read 2026-12-01T13:02:24Z (https://aistudio.google.com/docs/models/gemini-4-carbon,
+    // HTTP 200, 9,424 B): "Inputs Text, Image, Video, Audio, and PDF" · "Output Text" · "Context window (unified input
+    // and output token limit) 1,048,576" · "Max output 65,536 (default synchronous) / up to 1,048,576 (with long decode)"
+    // — the limits below, unchanged; the prices below re-read the same minute (R3 of the 12-02 filing).
+    // (was: '2026-11-11', until 2026-12-01.)
+    verifiedAgainstDocs: '2026-12-01',
     provider: 'google',
     // alpha.132 — 'preview', not 'current': `buildCostOrderedChain` (fallback.ts) admits every
     // `current` profile above the archetype floor, so 'current' would add this row to every
@@ -4298,14 +4361,28 @@ const PROFILES_RAW: ModelProfile[] = [
     systemPromptMode: 'separate',
     streaming: true,
     cliffs: [],
-    costInputPer1m: 2.0,   // PR: "$2.00 through November 30, 2026. $4.00 starting December 1, 2026."
-    costOutputPer1m: 10.0, // PR: "$10.00 through November 30, 2026. $20.00 starting December 1, 2026."
+    // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01: done. https://aistudio.google.com/docs/pricing read
+    //   2026-12-01T13:02:24Z (HTTP 200, 118,375 B), section `gemini-4-carbon`, Standard tab, Paid Tier per 1M:
+    //   Input "$2.00 through November 30, 2026. $4.00 starting December 1, 2026." · Output (including thinking
+    //   tokens) "$10.00 through November 30, 2026. $20.00 starting December 1, 2026." The price in force on the
+    //   day of the read, by the page's own dates, is the December one.
+    //   Re-read 2026-12-01T19:15:21Z (HTTP 200, 108,792 B; Amendment C of the 12-02 filing): the page was rewritten,
+    //   the same cells now say Input "$4.00" · Output "$20.00", the dated sentences gone. Values unchanged.
+    costInputPer1m: 4.0,   // PR 13:02:24Z: "$2.00 through November 30, 2026. $4.00 starting December 1, 2026."; 19:15:21Z: "$4.00" (was: 2.0 … until 2026-12-01)
+    costOutputPer1m: 20.0, // PR 13:02:24Z: "$10.00 through November 30, 2026. $20.00 starting December 1, 2026."; 19:15:21Z: "$20.00" (was: 10.0 … until 2026-12-01)
     // alpha.132 — prices read 2026-11-11 on https://aistudio.google.com/docs/pricing (23:32Z), section `gemini-4-carbon`:
     //   Batch tab "$1.00 / $5.00 through November 30, 2026" — the December step ($2 / $10) is not written (the shape carries no date).
     //   No cache-WRITE price on the page (implicit caching only), so none is written.
-    costBatchPer1m: { input: 1, output: 5 },
+    // 2026-12-01 — the same read (13:02:24Z), Batch tab: Input "$1.00 through November 30, 2026. $2.00 starting
+    //   December 1, 2026." · Output "$5.00 through November 30, 2026. $10.00 starting December 1, 2026." The December
+    //   step is now the price in force. (was: { input: 1, output: 5 } … until 2026-12-01)
+    //   Re-read 19:15:21Z: the Batch cells say Input "$2.00" · Output "$10.00" alone. Values unchanged.
+    costBatchPer1m: { input: 2, output: 10 },
     lowering: {
       ...GOOGLE_LOWERING_BASE,
+      // 2026-12-01 — the same read (13:02:24Z): Context caching price "$0.10 through November 30, 2026. $0.20 starting
+      // December 1, 2026." $0.20 / $4.00 = 0.05, so the discount is unchanged; only this line's date moves.
+      // Re-read 19:15:21Z: Context caching price "$0.20" alone. $0.20 / $4.00 = 0.05, unchanged.
       // PR context caching $0.10 = 0.05 × $2 (read 2026-11-11). MP: "Explicit caching is not
       // supported" (implicit only). `strategy` stays the Google base ('cachedContent'): nothing in
       // src reads it (git grep, 2026-11-11), and tests/profiles.test.ts pins it for every Google
@@ -4327,8 +4404,11 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', '1m_context', 'agentic_coding', 'structured_output', 'tool_use'],
     weaknesses: ['cost', 'no_brain_evidence_yet'],
+    // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01 (was in the note below, until 2026-12-01; Amendment A 2 of
+    // the 12-02 filing): re-read 2026-12-01T13:02:24Z, the December price is the one carried above; again at
+    // 19:15:21Z, where the page gives the December price alone.
     notes:
-      'Gemini 4 Carbon (doc-read 2026-11-11; released 2026-11-10, Stable). "Our most capable reasoning model." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-11-11; RE-READ THE PRICE ON 2026-12-01. Implicit caching only. Not on the Free tier. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.1-pro-preview minus one on every archetype; 0 brain rows.',
+      'Gemini 4 Carbon (doc-read 2026-11-11; released 2026-11-10, Stable). "Our most capable reasoning model." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.1-pro-preview minus one on every archetype; 0 brain rows.',
     archetypePerf: {
       critique: 9,    // judgment — gemini-3.1-pro-preview 10 − 1; unmeasured
       plan: 9,
@@ -4366,7 +4446,12 @@ const PROFILES_RAW: ModelProfile[] = [
     // versionAdded UNSET; registry-only (no chain row).
     // (No closing brace may sit between `id` and `provider`.)
     id: 'gemini-4-argon',
-    verifiedAgainstDocs: '2026-11-11',
+    // 2026-12-01 — the model page re-read 2026-12-01T13:02:24Z (https://aistudio.google.com/docs/models/gemini-4-argon,
+    // HTTP 200, 10,451 B): "Inputs Text, Image, Video, Audio, and PDF" · "Output Text" · "Context window (unified input
+    // and output token limit) 1,048,576" · "Max output 65,536 (default synchronous) / up to 1,048,576 (with long decode)"
+    // — the limits below, unchanged; the prices below re-read the same minute (R3 of the 12-02 filing).
+    // (was: '2026-11-11', until 2026-12-01.)
+    verifiedAgainstDocs: '2026-12-01',
     provider: 'google',
     // alpha.132 — 'preview', not 'current': `buildCostOrderedChain` (fallback.ts) admits every
     // `current` profile above the archetype floor, so 'current' would add this row to every
@@ -4389,14 +4474,28 @@ const PROFILES_RAW: ModelProfile[] = [
     systemPromptMode: 'separate',
     streaming: true,
     cliffs: [],
-    costInputPer1m: 2.0,   // PR: "$2.00 through November 30, 2026. $4.00 starting December 1, 2026."
-    costOutputPer1m: 10.0, // PR: "$10.00 through November 30, 2026. $20.00 starting December 1, 2026."
+    // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01: done. https://aistudio.google.com/docs/pricing read
+    //   2026-12-01T13:02:24Z (HTTP 200, 118,375 B), section `gemini-4-argon`, Standard tab, Paid Tier per 1M:
+    //   Input "$2.00 through November 30, 2026. $4.00 starting December 1, 2026." · Output (including thinking
+    //   tokens) "$10.00 through November 30, 2026. $20.00 starting December 1, 2026." The price in force on the
+    //   day of the read, by the page's own dates, is the December one.
+    //   Re-read 2026-12-01T19:15:21Z (HTTP 200, 108,792 B; Amendment C of the 12-02 filing): the page was rewritten,
+    //   the same cells now say Input "$4.00" · Output "$20.00", the dated sentences gone. Values unchanged.
+    costInputPer1m: 4.0,   // PR 13:02:24Z: "$2.00 through November 30, 2026. $4.00 starting December 1, 2026."; 19:15:21Z: "$4.00" (was: 2.0 … until 2026-12-01)
+    costOutputPer1m: 20.0, // PR 13:02:24Z: "$10.00 through November 30, 2026. $20.00 starting December 1, 2026."; 19:15:21Z: "$20.00" (was: 10.0 … until 2026-12-01)
     // alpha.132 — prices read 2026-11-11 on https://aistudio.google.com/docs/pricing (23:32Z), section `gemini-4-argon`:
     //   Batch tab "$1.00 / $5.00 through November 30, 2026" — the December step ($2 / $10) is not written (the shape carries no date).
     //   No cache-WRITE price on the page (implicit caching only), so none is written.
-    costBatchPer1m: { input: 1, output: 5 },
+    // 2026-12-01 — the same read (13:02:24Z), Batch tab: Input "$1.00 through November 30, 2026. $2.00 starting
+    //   December 1, 2026." · Output "$5.00 through November 30, 2026. $10.00 starting December 1, 2026." The December
+    //   step is now the price in force. (was: { input: 1, output: 5 } … until 2026-12-01)
+    //   Re-read 19:15:21Z: the Batch cells say Input "$2.00" · Output "$10.00" alone. Values unchanged.
+    costBatchPer1m: { input: 2, output: 10 },
     lowering: {
       ...GOOGLE_LOWERING_BASE,
+      // 2026-12-01 — the same read (13:02:24Z): Context caching price "$0.10 through November 30, 2026. $0.20 starting
+      // December 1, 2026." $0.20 / $4.00 = 0.05, so the discount is unchanged; only this line's date moves.
+      // Re-read 19:15:21Z: Context caching price "$0.20" alone. $0.20 / $4.00 = 0.05, unchanged.
       // PR context caching $0.10 = 0.05 × $2 (read 2026-11-11). MP: "Explicit caching is not
       // supported" (implicit only). `strategy` stays the Google base ('cachedContent'): nothing in
       // src reads it (git grep, 2026-11-11), and tests/profiles.test.ts pins it for every Google
@@ -4418,8 +4517,11 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', '1m_context', 'agentic_coding', 'structured_output', 'tool_use'],
     weaknesses: ['no_brain_evidence_yet'],
+    // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01 (was in the note below, until 2026-12-01; Amendment A 2 of
+    // the 12-02 filing): re-read 2026-12-01T13:02:24Z, the December price is the one carried above; again at
+    // 19:15:21Z, where the page gives the December price alone.
     notes:
-      'Gemini 4 Argon (doc-read 2026-11-11; released 2026-10-13, Stable). "Our efficient Gemini 4 frontier reasoning model … faster responses and lower token spend per turn compared to Gemini 4 Carbon." 1,048,576 ctx (unified), 65,536 max output (long decode not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE and equal to Carbon\'s: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-11-11; RE-READ THE PRICE ON 2026-12-01. Implicit caching only. Not on the Free tier. No family tag. Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-4-carbon minus one on every archetype; 0 brain rows.',
+      'Gemini 4 Argon (doc-read 2026-11-11; released 2026-10-13, Stable). "Our efficient Gemini 4 frontier reasoning model … faster responses and lower token spend per turn compared to Gemini 4 Carbon." 1,048,576 ctx (unified), 65,536 max output (long decode not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE and equal to Carbon\'s: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag. Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-4-carbon minus one on every archetype; 0 brain rows.',
     archetypePerf: {
       critique: 8,    // judgment — gemini-4-carbon 9 − 1; unmeasured
       plan: 8,

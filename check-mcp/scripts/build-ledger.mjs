@@ -775,7 +775,10 @@ const DEFINITIONS = [
     word: 'notice period',
     url: URL.anthropic,
     file: 'anthropic-deprecations.md',
-    quote: 'Anthropic notifies customers with active deployments for models with upcoming retirements, providing at least 60 days’ notice before model retirement for publicly released models.',
+    // 0.4.9 (R6): the page's sentence as it reads on 2026-12-03 ("## Notifications", read 2026-12-03T13:02:49Z); until 0.4.8
+    // "Anthropic notifies customers with active deployments for models with upcoming retirements, providing at least 60
+    // days’ notice before model retirement for publicly released models.", which left the page by 2026-12-01.
+    quote: 'For publicly released models, Anthropic gives at least 60 days’ notice before retirement.',
   },
   {
     provider: 'openai',

@@ -1,6 +1,6 @@
 import { LIBRARY_VERSION } from '@warmdrift/kgauto-compiler';
 import { retirementFloorClause } from '@warmdrift/kgauto-compiler/profiles';
-import { analyseModel, rowStateIn, definitionStateIn, daysSinceRead, pageLineQuote, printedText, idSpans, platformSentences, noticeQuoted, LOWER_CASE_STEP } from './engine.js';
+import { analyseModel, rowStateIn, definitionStateIn, daysSinceRead, pageLineQuote, printedText, idSpans, platformSentences, noticeQuoted, LOWER_CASE_STEP, daysUntil, distanceWords } from './engine.js';
 import { noticeHolds, sentenceAround } from './ledger-check.mjs';
 import type { LedgerRow } from './lifecycle-types.js';
 import { PROVIDER_NAME, LEDGER_READ_ON, PARTNER_NAME, GATEWAYS, partnerPage, pageName, pagesName, WORD_DEFINITION } from './lifecycle.js';
@@ -67,9 +67,12 @@ function wordWords(r: LedgerRow, P: string): string {
 function billedAt(row: LedgerRow | undefined, noticeShown: boolean): string {
   if (!noticeShown || !row?.notice || !row.routesTo) return '';
   const flatNotice = row.notice.replace(/\s+/g, ' ');
-  const at = flatNotice.search(/\bbilled at\b/);
-  if (at === -1) return '';
-  const sentence = sentenceAround(flatNotice, at, 'billed at'.length);
+  // 0.4.9 (R5): the sentence that names the rates — "… and be billed at Gemini 3.8 Flash rates" (the notices read
+  // 2026-11-25), or "… automatically route to the replacement model, `gemini-3.8-flash`, at Gemini 3.8 Flash rates" (the
+  // notices read 2026-12-03, which no longer say "billed")
+  const m = /\bbilled at\b/.exec(flatNotice) ?? /\bat [A-Z][^,;]*? rates\b/.exec(flatNotice);
+  if (!m) return '';
+  const sentence = sentenceAround(flatNotice, m.index, m[0].length);
   // the routed model's own catalog entry, found under its own id (never a near match)
   const routed = analyseModel(row.routesTo);
   const to = routed.canonical === row.routesTo ? routed.profile : undefined;
@@ -121,14 +124,22 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
   if (a.row) {
     const r = a.row;
     const P = PROVIDER_NAME[r.provider];
+    // 0.4.9 (R4): a date a row still looks forward to (a shutdown or discontinuation date, a "not before") that is before
+    // the day of the lookup says so, as the card does; until 0.4.9 `--model-facts gemini-2.5-flash` printed "shutdown /
+    // discontinuation date 2026-12-01" on 2026-12-03, and an Active row "not before 2026-10-15", with nothing said of either
+    const passed = (d: string) => (daysUntil(today, d) < 0 ? `, ${distanceWords(today, d).replace(/this run$/, 'this lookup')}` : '');
     const dates = [
       r.announced ? `announced ${r.announced}` : '',
-      r.shutdown ? `${r.word === 'deprecated' || r.word === 'legacy' || r.word === 'rerouted' ? 'shutdown / discontinuation date' : r.word} ${r.shutdown}` : '',
+      r.shutdown
+        ? r.word === 'deprecated' || r.word === 'legacy' || r.word === 'rerouted'
+          ? `shutdown / discontinuation date ${r.shutdown}${passed(r.shutdown)}`
+          : `${r.word} ${r.shutdown}`
+        : '',
       // 0.4.1 (R5): on a model already shut down the floor is the page's earliest date, said in the past.
       r.shutdownFloor
         ? r.word === 'shut down'
           ? `the earliest shutdown date the page gave was ${r.shutdownFloor}`
-          : `not before ${r.shutdownFloor}`
+          : `not before ${r.shutdownFloor}${passed(r.shutdownFloor)}`
         : '',
     ].filter(Boolean);
     // 0.4.2 Amendment A2: a replacement cell that is not a plain list of ids is quoted, never named.

@@ -30,8 +30,8 @@ const DRIFT = join(PKG, 'scripts/ledger-drift.mjs');
 const ROOT = mkdtempSync(join(tmpdir(), 'check-047-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
-/** The day of the release's read (the record's pages were read 2026-11-25T09:06Z). */
-const TODAY = '2026-11-25';
+/** The day of the release's read (the record's pages were read 2026-12-03T09:06Z). */
+const TODAY = '2026-12-03'; // 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const one = (model: string, platform: string = 'provider-api'): Extract =>
   ExtractSchema.parse({ project: { name: 't' }, callSites: [], models: [{ model, where: 'src/x.py:1', platform, context: 'runs' }] });
@@ -93,10 +93,12 @@ describe('R1 — `pageWord` is the page’s word or it is absent; our words are 
     expect(check.pageWordMisses([{ id: 'm', provider: 'p', url: 'https://a', pageWord: 'is deprecated', pageWordUrl: 'https://b' }], text)).toHaveLength(1);
   });
 
-  it('the bundled ledger: no pageWord carries our joins, our descriptions or a link’s dangling end; 124 rows carry ourWord', () => {
+  it('the bundled ledger: no pageWord carries our joins, our descriptions or a link’s dangling end; 122 rows carry ourWord', () => {
     const ours = /^(Upcoming deprecations: |Past deprecations: |listed under |shutdown date |release notes |Deprecated model \()/;
     expect(LEDGER.filter((r) => r.pageWord !== undefined && (ours.test(r.pageWord) || r.pageWord.includes(']('))).map((r) => `${r.id}: ${r.pageWord}`)).toEqual([]);
-    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(124);
+    // 0.4.9: the read of 2026-12-03 — the four image rows of Dec 1, 2026 moved to the past table (no join), `gpt-realtime-2` and
+    // `gpt-live-1` joined the upcoming one (until 0.4.9: 124)
+    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(122);
     // the four whose word is on their second page say so
     expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-embedding-2-preview']);
   });
@@ -162,14 +164,14 @@ describe('R2 — a row whose word is its second page’s quotes that page’s se
     it(id, () => {
       const f = lineOf(id);
       expect(f.title).toContain('is deprecated');
-      const s = `Google's release notes page (read in this run, 2026-11-25 09:06 UTC): “${sentence}”`;
+      const s = `Google's release notes page (read in this run, 2026-12-03 13:02 UTC): “${sentence}”`;
       const c = `Its row on Google's Gemini deprecations page, by the table's columns: “${columns}`;
       expect(f.detail.startsWith(s), f.detail).toBe(true);
       expect(f.detail.indexOf(c)).toBeGreaterThan(f.detail.indexOf(s));
       expect(f.detail).not.toContain("The page's line:");
       expect(f.basis).toContain(CHANGELOG);
       // offline: the page named with the day this version read it
-      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-11-25): “${sentence}”`)).toBe(true);
+      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-03): “${sentence}”`)).toBe(true);
     });
   }
 
@@ -190,7 +192,7 @@ describe('R3 — an id on two rows of its page keeps its line from the first and
   });
 
   it('the same fact under two headings (Google’s Live API table)', () => {
-    expect(lineOf('gemini-3.8-live').detail).toContain('under its heading “Live API models”, reads “`gemini-3.8-live` | September 15, 2026 | No shutdown date announced”.');
+    expect(lineOf('gemini-3.8-live').detail).toContain('under its heading “Live API models”, reads “`gemini-3.8-live` | September 15, 2026 | No shutdown date announced | `gemini-4-live`”.'); // 0.4.9: both rows name `gemini-4-live` (read 2026-12-03)
   });
 
   it('Amendment A4: a second date or replacement — Likely, and the page carries two rows that differ; no line says which is right', () => {
@@ -210,9 +212,9 @@ describe('R3 — an id on two rows of its page keeps its line from the first and
     expect(f.detail).not.toContain('give different');
   });
 
-  it('the ledger carries 18 second rows, each a record (quote, heading, date text, replacement; a feature marked)', () => {
+  it('the ledger carries 20 second rows, each a record (quote, heading, date text, replacement; a feature marked)', () => {
     const s = LEDGER.filter((r) => r.secondRow);
-    expect(s.length).toBe(18);
+    expect(s.length).toBe(20); // 0.4.9: `gemini-4-live` and `gemini-4-live-translate`, on the Gemini 4 and Live API tables (until 0.4.9: 18)
     expect(row('code-davinci-002').secondRow).toMatchObject({ heading: 'Past deprecations', dateText: 'Mar 23, 2023', replacement: 'gpt-4o' });
     expect(row('ada').secondRow?.feature).toBe(true);
     expect(row('claude-opus-4-5-20251101').secondRow).toMatchObject({ heading: '2026-11-23: Claude Opus 4.5 model', dateText: 'January 22, 2027', replacement: 'claude-opus-5-5' });
@@ -479,7 +481,7 @@ describe('R6 — `--model-facts` prints a word as the provider’s only when it 
       }
     }
     expect(missing).toEqual([]);
-    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-11-25 09:06 UTC): ${DEP}`);
+    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-03 13:02 UTC): ${DEP}`);
   });
 });
 

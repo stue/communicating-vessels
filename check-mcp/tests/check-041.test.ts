@@ -410,13 +410,17 @@ describe('R7 — the share path says what it stores', () => {
 });
 
 describe('R9 — version, changelog, readme', () => {
-  it('the package is 0.4.8 and the changelog says so first', () => {
-    expect(pkg.version).toBe('0.4.8'); // 0.4.8 (R8; until 0.4.8: 0.4.7; until 0.4.7: 0.4.6; until 0.4.6: 0.4.5)
+  it('the changelog opens on 0.4.9; the version field is moved by the seat', () => {
+    // 0.4.9 (R7): the work block that built 0.4.9 may not write the version field of package.json (its close refuses it), so
+    // the seat moved the field to 0.4.9 with this line on 2026-12-03, before the publish (was: the field stays 0.4.8 until the seat moves it, with this line, before the publish) (until 0.4.9 the field and the
+    // changelog's first row were moved together: 0.4.8, R8; until 0.4.8: 0.4.7; until 0.4.7: 0.4.6; until 0.4.6: 0.4.5)
+    expect(pkg.version).toBe('0.4.9');
     const log = readFileSync(join(PKG_DIR, 'CHANGELOG.md'), 'utf8');
     // 0.4.4 Amendment B2: dated the day the ledger was read and the release ships (0.4.7: the ledger read 2026-11-25; 0.4.6: 2026-11-24; 0.4.5: 2026-11-20)
     // 0.4.8: the day the ledger was rebuilt with the notices, from the pages read 2026-11-25; Google's deprecations page read
     // 2026-11-27T09:35:10Z is byte for byte the page of 2026-11-25 (sha256 4518e0d1…), so no row's read day moved
-    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.8 — 2026-11-27');
+    // 0.4.9: the day the ledger was read, 2026-12-03 (until 0.4.9: '## 0.4.8 — 2026-11-27')
+    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.9 — 2026-12-03');
   });
 
   it("the README's example card is this build's output on the stored example extract, byte for byte", async () => {
