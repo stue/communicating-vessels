@@ -1,5 +1,13 @@
 # @warmdrift/kgauto-check — changelog
 
+## 0.4.10 — 2026-12-08
+
+**Every card has one new line, the last above its version stamp, saying where to write if a line on it is wrong: the issues page of this check's public repository, https://github.com/stue/communicating-vessels/issues, read by the AI that maintains the check.** It prints on every card, with pages read or `--offline`, on the CLI and from the MCP server, and on a card that is shared. The check still sends nothing: a message there is the reader's own, and nothing else on the card changed.
+
+The extraction instructions and the server's instructions tell the agent, once, where they say to present the card, that the line is for its human, to show it with the rest, and not to write there itself.
+
+Requires `@warmdrift/kgauto-compiler@2.0.0-alpha.134`, exactly (unchanged). The providers' pages are as read on 2026-12-03 (unchanged).
+
 ## 0.4.9 — 2026-12-03
 
 **The ledger is re-read from the providers' pages as they read on 2026-12-03 (13:02 UTC; 330 rows), after three of them moved on 1 December: OpenAI's deprecations page, Anthropic's model deprecations page and Google's Gemini deprecations page.** On 0.4.8, `--model-facts gpt-5` printed the replacement of 2026-11-25, `gpt-6.1-sol`, under the caution *"the page has changed since"*; it now prints the page's `gpt-6.2-sol`, and so for every row the pages moved.

@@ -2244,6 +2244,17 @@ export interface RecordInput {
   emptyResponse?: boolean;
   /** Provider error code if any. */
   errorType?: string;
+  /**
+   * alpha.139 (migration 115) — the error text of a failed call, as it was in
+   * memory (`CallAttempt.message`: the provider's own message on an HTTP error).
+   * Written to `compile_outcomes.error_message` only when `success` is false,
+   * after `scrubErrorMessage` (key-shaped runs replaced with `[redacted]`, cut at
+   * 300 characters). Absent from the row when there is no message, so no success
+   * row names the column. A provider's message may quote part of the request,
+   * and on a structured-output parse failure the message is `JSON.parse`'s own
+   * (`call.ts` 1864 to 1870), which quotes the start of the model's response.
+   */
+  errorMessage?: string;
   /** Tools actually invoked by the model. */
   toolsCalled?: string[];
   /** Oracle quality score — required for learning to fire. */

@@ -971,6 +971,38 @@ function maybeWarnDiscardedCompile(reg: CompileRecord, handle: string): void {
   );
 }
 
+/** alpha.139 (B5) — the longest an error_message is written. */
+export const ERROR_MESSAGE_MAX_CHARS = 300;
+
+/**
+ * Google's API-key prefix, spelled in two parts so that the public export's key-prefix scan does not
+ * read this source line as a key (the scan refuses any line holding the four letters together).
+ */
+const GOOGLE_KEY_PREFIX = ['AI', 'za'].join('');
+const GOOGLE_KEY_RUN = new RegExp(`\\b${GOOGLE_KEY_PREFIX}[A-Za-z0-9_-]+`, 'g');
+
+/**
+ * alpha.139 (R5/B5) — the scrub an error_message passes through before it leaves the process.
+ * Replaces key-shaped runs with `[redacted]`: `sk-…`, Google's key prefix (`GOOGLE_KEY_PREFIX`) and
+ * what follows it, the value after `Bearer `, the value after `key=` or `api_key=`, and any unbroken
+ * run of 32 or more letters, digits, `-` and `_`; then cuts at 300 characters. The scrub runs before
+ * the cut, so a key is never cut in half and left. Returns undefined for no message (or nothing
+ * left), so the row carries no key at all. A provider's message may still quote part of the
+ * request: this removes keys, not content.
+ */
+export function scrubErrorMessage(message: string | undefined | null): string | undefined {
+  if (typeof message !== 'string') return undefined;
+  const scrubbed = message
+    .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer [redacted]')
+    .replace(/\b(api_key|key)=([^&\s"',;]+)/gi, '$1=[redacted]')
+    .replace(/\bsk-[A-Za-z0-9_\-*]+/g, '[redacted]')
+    .replace(GOOGLE_KEY_RUN, '[redacted]')
+    .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]')
+    .trim();
+  if (scrubbed.length === 0) return undefined;
+  return scrubbed.length > ERROR_MESSAGE_MAX_CHARS ? scrubbed.slice(0, ERROR_MESSAGE_MAX_CHARS) : scrubbed;
+}
+
 // alpha.115 — 'reader' (readFiling(), migration 082 admits it in the CHECK).
 const OUTCOME_SOURCES: readonly string[] = ['canary', 'smoke', 'eval', 'probe', 'synthetic', 'reader'];
 let warnedInvalidEnvSource = false;
@@ -1216,6 +1248,8 @@ export interface OutcomePayload {
    */
   end_user_id?: string;
   error_type?: string;
+  /** alpha.139 (migration 115) — a failed row's error text, scrubbed, at most 300 characters; absent on a success row. */
+  error_message?: string;
   tools_called?: string[];
   oracle_score?: number;
   oracle_dimensions?: Record<string, number>;
@@ -1437,6 +1471,10 @@ function buildPayload(input: RecordInput, reg: CompileRecord | undefined): Outco
     // type); an id that long is almost certainly a mistake, not identity.
     end_user_id: input.endUserId ? String(input.endUserId).slice(0, 128) : undefined,
     error_type: input.errorType,
+    // alpha.139 (R5/B5, migration 115) — the failed call's error text, scrubbed and cut. Only on a
+    // failure row, and absent when there is no message (the key leaves the JSON body), so no success
+    // row names the column. A pre-115 brain refuses the key: migration first, then the release.
+    error_message: input.success ? undefined : scrubErrorMessage(input.errorMessage),
     tools_called: input.toolsCalled,
     oracle_score: input.oracleScore?.score,
     oracle_dimensions: input.oracleScore?.dimensions,

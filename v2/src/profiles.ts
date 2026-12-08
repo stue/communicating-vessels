@@ -899,7 +899,8 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
-    notes: 'Most capable Anthropic model (2026-06); a new tier ABOVE Opus at 2× pricing ($10/$50). 1M ctx, 128k out. Verified 2026-06-21 against the claude-api reference. status:preview — no brain evidence yet; earns placement via the machinery (cost + quality-floor gates govern). latencyTier derives `slow` (weaknesses includes latency — minutes-long turns on hard tasks). The thinking-disabled-400 API quirk is moot for kgauto (Anthropic lowering emits no thinking param).',
+    // our record (moved out of notes, 2026-12): — no brain evidence yet; earns placement via the machinery (cost + quality-floor gates govern)
+    notes: 'Most capable Anthropic model (2026-06); a new tier ABOVE Opus at 2× pricing ($10/$50). 1M ctx, 128k out. Verified 2026-06-21 against the claude-api reference. status:preview. latencyTier derives `slow` (weaknesses includes latency — minutes-long turns on hard tasks). The thinking-disabled-400 API quirk is moot for this library (Anthropic lowering emits no thinking param).',
     // archetypePerf cloned from claude-opus-4-8 as a conservative estimate
     // (Fable >= Opus in capability, but unmeasured — no fabricated superiority).
     // Re-rank once brain rows exist.
@@ -995,7 +996,8 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
-    notes: 'Claude Fable 5.1 (released 2026-09-01; "Latest"). Extends Fable 5 at the same $10/$50 with cache reads at 2.5% ($0.25/M); adaptive thinking always on, default effort high; 1M ctx, 128K out; cutoff Jun 2026. Forced tool_choice returns 400 (kgauto never emits it). Positioning: demanding reasoning and long-horizon agentic work, "when your evals on Opus 5 at higher effort still fall short". archetypePerf is JUDGMENT (carried from Fable 5, which the page calls it an extension of); 0 brain rows as of 2026-09-13; unmeasured.',
+    // our record (moved out of notes, 2026-12): ; 0 brain rows as of 2026-09-13
+    notes: 'Claude Fable 5.1 (released 2026-09-01; "Latest"). Extends Fable 5 at the same $10/$50 with cache reads at 2.5% ($0.25/M); adaptive thinking always on, default effort high; 1M ctx, 128K out; cutoff Jun 2026. Forced tool_choice returns 400 (this library never emits it). Positioning: demanding reasoning and long-horizon agentic work, "when your evals on Opus 5 at higher effort still fall short". archetypePerf is JUDGMENT (carried from Fable 5, which the page calls it an extension of); unmeasured.',
     family: 'claude-fable',
     archetypePerf: {
       critique: 10,
@@ -1097,8 +1099,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'Claude Fable 5.2 (doc-read 2026-11-11; released 2026-11-09, "Latest"). For demanding reasoning and long-horizon agentic work. $8/$40 (cache read $0.20 = 2.5%, writes $10 5m / $16 1h, batch $4/$20), 1M ctx, 128K out, adaptive thinking always on, default effort high, cutoff Jun 2026, retirement not sooner than 2027-11-09. Rejects (400) forced tool_choice, thinking disabled/enabled/between_tools, temperature/top_p/top_k, assistant prefill — kgauto drops them and says so. The prefix check runs on every account: kgauto sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Only Fable 5.2 / Mythos 5.2 read its blocks (a fallover elsewhere strips them and says so); it reads Fable 5.1, Fable 5, Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 and earlier blocks. Requires 30-day data retention (not under ZDR unless authorized). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-fable-5-1 minus one on every archetype; 0 brain rows.',
+      'Claude Fable 5.2 (doc-read 2026-11-11; released 2026-11-09, "Latest"). For demanding reasoning and long-horizon agentic work. $8/$40 (cache read $0.20 = 2.5%, writes $10 5m / $16 1h, batch $4/$20), 1M ctx, 128K out, adaptive thinking always on, default effort high, cutoff Jun 2026, retirement not sooner than 2027-11-09. Rejects (400) forced tool_choice, thinking disabled/enabled/between_tools, temperature/top_p/top_k, assistant prefill — this library drops them and says so. The prefix check runs on every account: this library sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Only Fable 5.2 / Mythos 5.2 read its blocks (a fallover elsewhere strips them and says so); it reads Fable 5.1, Fable 5, Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 and earlier blocks. Requires 30-day data retention (not under ZDR unless authorized). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-fable-5-1 minus one on every archetype.',
     family: 'claude-fable',
     // COLD-START PRIOR = claude-fable-5-1's prior MINUS ONE on every archetype
     // (the gpt-6.1-sol / opus-5-5 convention): judgment, so the `claude-fable`
@@ -1406,8 +1409,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
+    // our record (moved out of notes, 2026-12): , 0 brain rows
     notes:
-      'Claude Opus 5.5 (doc-read 2026-10-06). $4/$20, cache reads $0.20 (0.05× base), 1M ctx, 128K out, adaptive thinking always on, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-09-22. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — kgauto drops them and says so. Thinking blocks are read on the Claude API only by Fable 5.1 / Mythos 5.1: a fallover elsewhere runs without them (call() strips them and says so). The vendor\'s own routing line, 2026-10-06: "start with Claude Opus 5.5 for most workloads. Use Claude Fable 5.1 for demanding reasoning and long-horizon agentic work". Comparative latency on the overview: "Moderate" (tier kept from Opus 5, unmeasured). archetypePerf is JUDGMENT, 0 brain rows.',
+      'Claude Opus 5.5 (doc-read 2026-10-06). $4/$20, cache reads $0.20 (0.05× base), 1M ctx, 128K out, adaptive thinking always on, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-09-22. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Thinking blocks are read on the Claude API only by Fable 5.1 / Mythos 5.1: a fallover elsewhere runs without them (call() strips them and says so). The vendor\'s own routing line, 2026-10-06: "start with Claude Opus 5.5 for most workloads. Use Claude Fable 5.1 for demanding reasoning and long-horizon agentic work". Comparative latency on the overview: "Moderate" (tier kept from Opus 5, unmeasured). archetypePerf is JUDGMENT.',
     family: 'claude-opus',
     // COLD-START PRIOR = claude-opus-5's prior MINUS ONE on every archetype.
     // Judgment, deliberately: the `claude-opus` head stays on the measured
@@ -1845,8 +1849,10 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['speed', 'cost', 'classification', 'cache_friendly'],
     weaknesses: ['complex_reasoning', 'large_tool_sets'],
+    // our record (moved out of notes, 2026-12): (alpha.128, priceAtInput)
+    // our record (moved out of notes, 2026-12): , 0 brain rows
     notes:
-      'Claude Haiku 5.5 (doc-read 2026-10-25). The page: "built for high-volume, latency-sensitive work such as classification, routing, extraction, and subagent tasks." PRICED BY PROMPT LENGTH: ≤100K prompt tokens $0.10/$0.50 (cache read $0.01), >100K $0.50/$2.50 (cache read $0.05) — every request on its own, cache reads and writes counted; the cost scorer prices the >100K tier from costTiers (alpha.128, priceAtInput) and the cliff still warns about the step. 1M ctx, 128K out, adaptive thinking on by default, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-10-07. Tokenizer: the 4.7+ tokenizer — the same text is ≈30% more tokens than on Haiku 4.5; large images cost more (high-resolution tier). Rejects (400) thinking enabled/between_tools, temperature/top_p/top_k, assistant prefill — kgauto drops them and says so; thinking disabled is ACCEPTED at effort high or below; forced tool_choice is ACCEPTED (the response starts with the tool call, no thinking block). Thinking blocks are account-bound (another account\'s replay: dropped silently) and append-only-bound (a block sent back after a change to system/tools/earlier messages → 400 on accounts created after 2026-08-31); it reads blocks from Sonnet 5, Opus 4.8, Haiku 4.5 and earlier, not from Opus 5, Opus 5.5, Sonnet 5.5, Fable or Mythos; only Opus 5.5 and Sonnet 5.5 read its blocks (call() strips them on any other fallover and says so). stop_reason "refusal" possible (safety classifiers, no server-side fallback). Priority Tier not supported. Comparative latency on the overview: "Fastest". archetypePerf is JUDGMENT, 0 brain rows.',
+      'Claude Haiku 5.5 (doc-read 2026-10-25). The page: "built for high-volume, latency-sensitive work such as classification, routing, extraction, and subagent tasks." PRICED BY PROMPT LENGTH: ≤100K prompt tokens $0.10/$0.50 (cache read $0.01), >100K $0.50/$2.50 (cache read $0.05) — every request on its own, cache reads and writes counted; the cost scorer prices the >100K tier from costTiers and the cliff still warns about the step. 1M ctx, 128K out, adaptive thinking on by default, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-10-07. Tokenizer: the 4.7+ tokenizer — the same text is ≈30% more tokens than on Haiku 4.5; large images cost more (high-resolution tier). Rejects (400) thinking enabled/between_tools, temperature/top_p/top_k, assistant prefill — this library drops them and says so; thinking disabled is ACCEPTED at effort high or below; forced tool_choice is ACCEPTED (the response starts with the tool call, no thinking block). Thinking blocks are account-bound (another account\'s replay: dropped silently) and append-only-bound (a block sent back after a change to system/tools/earlier messages → 400 on accounts created after 2026-08-31); it reads blocks from Sonnet 5, Opus 4.8, Haiku 4.5 and earlier, not from Opus 5, Opus 5.5, Sonnet 5.5, Fable or Mythos; only Opus 5.5 and Sonnet 5.5 read its blocks (call() strips them on any other fallover and says so). stop_reason "refusal" possible (safety classifiers, no server-side fallback). Priority Tier not supported. Comparative latency on the overview: "Fastest". archetypePerf is JUDGMENT.',
     family: 'claude-haiku',
     // alpha.125 (amendment 4b) — four golden runs, candidate claude-haiku-5-5
     // vs incumbent claude-haiku-4-5, judge claude-opus-5, bar 80% win-or-tie
@@ -1982,8 +1988,9 @@ const PROFILES_RAW: ModelProfile[] = [
         trials: 3,
         lastProbed: '2026-09-04',
         route: 'direct',
+        // our record (moved out of claim, 2026-12): (scripts/probe-thinking-held-point.mjs, direct)
         claim:
-          'Measured 2026-09-04 (scripts/probe-thinking-held-point.mjs, direct): 1.5K-token classify prompt, thinking default, cap 300 → MAX_TOKENS 3/3 (thoughts 284–285, 11–12 output tokens); cap 512 → MAX_TOKENS 3/3 (thoughts 487–488, 20–21 output tokens); cap 1024 → 429 quota, unmeasured.',
+          'Measured 2026-09-04 (direct to the provider): 1.5K-token classify prompt, thinking default, cap 300 → MAX_TOKENS 3/3 (thoughts 284–285, 11–12 output tokens); cap 512 → MAX_TOKENS 3/3 (thoughts 487–488, 20–21 output tokens); cap 1024 → 429 quota, unmeasured.',
       },
     ],
     costInputPer1m: 0.3,
@@ -2124,8 +2131,10 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['lowest_cost', 'speed', 'volume', 'classification', 'summarize', '1m_context', 'cache_friendly'],
     weaknesses: ['complex_reasoning', 'large_tool_sets', 'complex_schemas', 'structured_output_unproven', 'long_context_quality'],
+    // our record (moved out of notes, 2026-12): — re-tune per (archetype) once brain has n≥20 rows
+    // our record (moved out of notes, 2026-12): Alpha.8 contract layer handles MAX_TOKENS-on-structured-output via fallback chain, so structuredOutput=native is safe to declare even though Flash had alpha.8 history.
     notes:
-      'Bottom-frontier anchor on cost: $0.10/$0.40 per 1M tokens, 1M context, 65K max output. Released July 2025 (stable). Positioned for classify / summarize / transform archetypes where quality bar is forgiving. Cliffs inherited from Flash at equal-or-tighter thresholds — re-tune per (archetype) once brain has n≥20 rows. Alpha.8 contract layer handles MAX_TOKENS-on-structured-output via fallback chain, so structuredOutput=native is safe to declare even though Flash had alpha.8 history. Cache discount in spec: $0.01/M = 1/10 of input (richer than Flash 25%) — meaningful for repeat-prompt workloads.',
+      'Bottom-frontier anchor on cost: $0.10/$0.40 per 1M tokens, 1M context, 65K max output. Released July 2025 (stable). Positioned for classify / summarize / transform archetypes where quality bar is forgiving. Cliffs inherited from Flash at equal-or-tighter thresholds. Cache discount in spec: $0.01/M = 1/10 of input (richer than Flash 25%) — meaningful for repeat-prompt workloads.',
     // Tier 3 emergency floor for summarize/classify chains. ZERO brain
     // rows — all values are starter hypotheses anchored to "smaller
     // sibling of Flash, at-or-below Flash perf on every archetype." The
@@ -2409,8 +2418,9 @@ const PROFILES_RAW: ModelProfile[] = [
         metric: 'thinking_with_short_output',
         threshold: 512,
         action: 'force_thinking_budget_zero',
+        // our record (moved out of reason, 2026-12): probed 2026-09-03
         reason:
-          'Reasoning-default model under a tight output cap: V4-Flash emptied the text channel at max_tokens 300 (3/3, probed 2026-09-03; 512 held); V4.1-Flash reproduced the shape at max_tokens 16 (2/2 empty, 2026-09-10) and reasoning took 65-82% of billed completion tokens at 100/300. Knee (512) carried from V4.',
+          'Reasoning-default model under a tight output cap: V4-Flash emptied the text channel at max_tokens 300 (3/3, tested 2026-09-03; 512 held); V4.1-Flash reproduced the shape at max_tokens 16 (2/2 empty, 2026-09-10) and reasoning took 65-82% of billed completion tokens at 100/300. Knee (512) carried from V4.',
         evidence: { class: 'probed', lastProbed: '2026-09-10', verdict: 'confirmed' },
       },
     ],
@@ -2435,8 +2445,9 @@ const PROFILES_RAW: ModelProfile[] = [
         trials: 2,
         lastProbed: '2026-09-10',
         route: 'direct',
+        // our record (moved out of claim, 2026-12): (release watcher, direct)
         claim:
-          'Measured 2026-09-10 on V4.1-Flash (release watcher, direct): thinking on, max_tokens 16 → reasoning consumed the budget, content empty, finish=length 2/2; at 100 and 300 the text was intact 6/6 with reasoning 65-82% of billed completion tokens.',
+          'Measured 2026-09-10 on V4.1-Flash: thinking on, max_tokens 16 → reasoning consumed the budget, content empty, finish=length 2/2; at 100 and 300 the text was intact 6/6 with reasoning 65-82% of billed completion tokens.',
       },
       {
         // Inherited from V4-Flash (2026-09-04, probe-tool-as-text.mjs).
@@ -2448,8 +2459,9 @@ const PROFILES_RAW: ModelProfile[] = [
         trials: 3,
         lastProbed: '2026-09-04',
         route: 'direct',
+        // our record (moved out of claim, 2026-12): (query_creators every trial, 1–2 calls)
         claim:
-          'Measured 2026-09-04 on V4-Flash: ask-shaped prompt, 12 tools, tool_choice auto, thinking on → tool_calls 3/3 (query_creators every trial, 1–2 calls). Carried to V4.1 unre-probed.',
+          'Measured 2026-09-04 on V4-Flash: ask-shaped prompt, 12 tools, tool_choice auto, thinking on → tool_calls 3/3. Carried to V4.1 unre-probed.',
       },
     ],
     costInputPer1m: 0.3,
@@ -2473,7 +2485,10 @@ const PROFILES_RAW: ModelProfile[] = [
     // architecture note (8B active for input, 16B for output) suggests faster;
     // unmeasured, so the conservative tier stays until a probe says otherwise.
     latencyTier: 'slow',
-    notes: 'DeepSeek-V4.1-Flash (2026-09-10). 1M context, 384K max output, thinking ON by default at effort high (docs: guides/thinking_mode) — reasoning tokens bill as output and count against max_tokens; the release watcher measured 65-82% of billed completion tokens as reasoning on a one-sentence summarize at max_tokens 100/300 (6 probes, identical text). Prices are the PEAK rate ($0.30/$1.20, cache-hit $0.006); off-peak (all hours outside 01:00-04:00 + 06:00-10:00 UTC Mon-Fri) is half. Serves `deepseek-chat`, `deepseek-reasoner` and the retired `deepseek-v4-flash` ids. archetypePerf inherited from V4-Flash (classify brain-validated on V4, n=169) — V4.1 unmeasured until the delta report replays it.',
+    // our record (moved out of notes, 2026-12): ; the release watcher measured 65-82% of billed completion tokens as reasoning on a one-sentence summarize at max_tokens 100/300 (6 probes, identical text)
+    // our record (moved out of notes, 2026-12): (classify brain-validated on V4, n=169)
+    // our record (moved out of notes, 2026-12): until the delta report replays it
+    notes: 'DeepSeek-V4.1-Flash (2026-09-10). 1M context, 384K max output, thinking ON by default at effort high (docs: guides/thinking_mode) — reasoning tokens bill as output and count against max_tokens. Prices are the PEAK rate ($0.30/$1.20, cache-hit $0.006); off-peak (all hours outside 01:00-04:00 + 06:00-10:00 UTC Mon-Fri) is half. Serves `deepseek-chat`, `deepseek-reasoner` and the retired `deepseek-v4-flash` ids. archetypePerf inherited from V4-Flash — V4.1 unmeasured.',
     archetypePerf: {
       classify: 7,    // inherited — brain-validated on V4-Flash (169 rows)
       summarize: 7,   // inherited
@@ -2552,8 +2567,9 @@ const PROFILES_RAW: ModelProfile[] = [
         metric: 'thinking_with_short_output',
         threshold: 1024,
         action: 'force_thinking_budget_zero',
+        // our record (moved out of reason, 2026-12): probed 2026-09-03
         reason:
-          'Reasoning-default model under a tight output cap: at max_tokens 300 the text channel was empty 3/3 and at 512 1/3 (probed 2026-09-03). 1024 held 3/3.',
+          'Reasoning-default model under a tight output cap: at max_tokens 300 the text channel was empty 3/3 and at 512 1/3 (tested 2026-09-03). 1024 held 3/3.',
         evidence: { class: 'probed', lastProbed: '2026-09-03', verdict: 'confirmed' },
       },
     ],
@@ -2600,7 +2616,10 @@ const PROFILES_RAW: ModelProfile[] = [
     // of the served set. Tag derivation would say 'medium'; the measurement says
     // otherwise.
     latencyTier: 'slow',
-    notes: 'Pro tier. 1M context, 384k max output. $0.435/$0.87 per 1M (cache-hit in $0.003625) — verified live 2026-06-22; the launch promo became the standing price (no revert). Default mode = thinking. PEAK/OFF-PEAK since 2026-08-16 (page fetched 2026-08-24): peak = weekdays 01:00-04:00 + 06:00-10:00 UTC, off-peak = all other hours at HALF peak. Encoded prices ARE the peak rate (conservative: never understate cost); off-peak traffic costs half what the estimate says. alpha.87 was built + verified 2026-08-14 (prices then live), held at the publish gate 10 days, and published 2026-08-24 — by which time the 08-16 transition had killed them ($0.14/$0.28 flash, $0.435/$0.87 pro); corrected here (alpha.88). Build-then-hold is the mechanism: re-verify prices at publish when publish is not same-session as build. A single price field cannot represent a two-rate schedule; catalog-sync extractions oscillate between the rates day-to-day (peak read 08-21, off-peak read 08-22) — time-of-day pricing remains unmodeled, roadmap.',
+    // our record (moved out of notes, 2026-12): alpha.87 was built + verified 2026-08-14 (prices then live), held at the publish gate 10 days, and published 2026-08-24 — by which time the 08-16 transition had killed them ($0.14/$0.28 flash, $0.435/$0.87 pro); corrected here (alpha.88).
+    // our record (moved out of notes, 2026-12): Build-then-hold is the mechanism: re-verify prices at publish when publish is not same-session as build.
+    // our record (moved out of notes, 2026-12): ; catalog-sync extractions oscillate between the rates day-to-day (peak read 08-21, off-peak read 08-22)
+    notes: 'Pro tier. 1M context, 384k max output. $0.435/$0.87 per 1M (cache-hit in $0.003625) — verified live 2026-06-22; the launch promo became the standing price (no revert). Default mode = thinking. PEAK/OFF-PEAK since 2026-08-16 (page fetched 2026-08-24): peak = weekdays 01:00-04:00 + 06:00-10:00 UTC, off-peak = all other hours at HALF peak. Encoded prices ARE the peak rate (conservative: never understate cost); off-peak traffic costs half what the estimate says. A single price field cannot represent a two-rate schedule — time-of-day pricing remains unmodeled, roadmap.',
     // Master plan §3.3: tier 3 cross-provider for plan chain. Reasoning
     // bumped one notch over V4-Flash; same parallel-tool ceiling.
     archetypePerf: {
@@ -2858,7 +2877,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'structured_output', 'reliable_tool_use', 'reasoning_effort_knob'],
     weaknesses: ['cost', 'pricing_cliff_at_272k'],
-    notes: 'GPT-6 Astra (2026-09). OpenAI frontier flagship: 1.05M context, 128K max output, 2026-04-30 cutoff, $10/$50 ($1 cached). Effort low…max. Pricing cliff at 272K ($20/$75). archetypePerf is JUDGMENT — mirrors gpt-5.5 with critique/plan at the frontier-flagship value; 0 brain rows as of 2026-09-13; unmeasured until the eval spine writes a score.',
+    // our record (moved out of notes, 2026-12): ; 0 brain rows as of 2026-09-13
+    // our record (moved out of notes, 2026-12): until the eval spine writes a score
+    notes: 'GPT-6 Astra (2026-09). OpenAI frontier flagship: 1.05M context, 128K max output, 2026-04-30 cutoff, $10/$50 ($1 cached). Effort low…max. Pricing cliff at 272K ($20/$75). archetypePerf is JUDGMENT — mirrors gpt-5.5 with critique/plan at the frontier-flagship value; unmeasured.',
     family: 'openai-gpt',
     archetypePerf: {
       critique: 10,   // judgment — "most capable", same as claude-opus-5; unmeasured
@@ -2888,6 +2909,12 @@ const PROFILES_RAW: ModelProfile[] = [
     // takes no tools — maxTools 0 (a request with tools does not fit it and
     // routes elsewhere). Parallel tool calls: not stated (moot at maxTools 0;
     // carried true per the alpha.97 rule, unknown must not reduce).
+    // The wire agrees, 2026-11-29 (receipt v2/docs/receipts/probe-gpt-6-replacements-tools-chat-completions-2026-11-29.json,
+    // calls[2] to calls[4]; one function tool on /v1/chat/completions, one call each): no reasoning_effort → 400,
+    // 'low' → 400 ("Function tools with reasoning_effort are not supported for gpt-6.1-sol in /v1/chat/completions"),
+    // 'none' → 400 "Unsupported value: 'reasoning_effort' does not support 'none' with this model. Supported values
+    // are: 'low', 'medium', 'high', and 'xhigh'." No value tried got a tool through, so maxTools stays 0
+    // (unlike gpt-6.1-terra, which took the tool at 'none').
     // REGISTRY-ONLY (decision of record 2026-07-29): no chain row, no
     // versionAdded (an unstamped profile never outranks a stamped one in the
     // archetype-less family head; with an archetype, Astra − 1 keeps the head
@@ -2943,11 +2970,105 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'structured_output', 'reasoning_effort_knob'],
     weaknesses: ['no_tools_on_chat_completions', 'pricing_cliff_at_272k'],
-    notes: 'GPT-6.1 Sol (doc-read 2026-10-06). GPT-6 family, positioned by OpenAI below Astra: "near-Astra performance at a lower cost for complex coding, computer use, and professional work". 1.05M context, max input 922,000, 128K max output, 2026-04-30 cutoff, $2/$10 ($0.10 cached = 5%, cache writes $2.50). Price tier: prompts over 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request (not modelled as a cliff — registry-only filing). Reasoning effort low/medium/high/xhigh/max, default medium; none and minimal NOT supported (so a no-reasoning remedy cannot exist for it). Tool calling is Responses-API-only per the page — kgauto speaks Chat Completions, so maxTools 0. Registry-only (no chain row) until a consumer asks for family routing. archetypePerf is JUDGMENT, cold start: gpt-6-astra minus one on every archetype; 0 brain rows.',
+    // our record (moved out of notes, 2026-12): (not modelled as a cliff — registry-only filing)
+    // our record (moved out of notes, 2026-12): until a consumer asks for family routing
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
+    notes: 'GPT-6.1 Sol (doc-read 2026-10-06). GPT-6 family, positioned by OpenAI below Astra: "near-Astra performance at a lower cost for complex coding, computer use, and professional work". 1.05M context, max input 922,000, 128K max output, 2026-04-30 cutoff, $2/$10 ($0.10 cached = 5%, cache writes $2.50). Price tier: prompts over 272K input tokens are priced at 2x input and cache rates and 1.5x output for the full request. Reasoning effort low/medium/high/xhigh/max, default medium; none and minimal NOT supported (so a no-reasoning remedy cannot exist for it). Tool calling is Responses-API-only per the page — this library speaks Chat Completions, so maxTools 0. Registry-only (no chain row). archetypePerf is JUDGMENT, cold start: gpt-6-astra minus one on every archetype.',
     family: 'openai-gpt',
     archetypePerf: {
       critique: 9,    // judgment — Astra 10 − 1; unmeasured
       plan: 9,        // judgment — Astra 10 − 1; unmeasured
+      generate: 8,
+      ask: 8,
+      extract: 8,
+      transform: 8,
+      hunt: 7,        // moot on kgauto's wire: no tools on Chat Completions (maxTools 0)
+      summarize: 6,
+      classify: 6,
+    },
+  },
+  {
+    // ── GPT-6.2 Sol — onboarded alpha.139 (2026-12-08), preview, registry-only ──
+    // Filing: docs/plans/2026-12-08-alpha-139-a-golden-run-says-what-it-is-made-of-and-the-carried-things-filing.md
+    //   (R6, Amendment B6: gpt-6.1-sol's shape, not Terra's).
+    // PROVENANCE — read 2026-12-08T07:05:07Z (curl -sL, HTTP 200, 3,673 B) from
+    //   https://developers.openai.com/api/docs/models/gpt-6.2-sol.md:
+    //   "Our go-to model for everyday work, from coding to powering agents at scale." · "**Latest** ·
+    //   Price-performance balance" · "Model ID: `gpt-6.2-sol`" · "The API rejects requests that set reasoning
+    //   effort to `none`." · "Input modalities: text, image" · "1,050,000 context window" · "Maximum input
+    //   tokens: 922,000" · "128,000 max output tokens" · "Jun 01, 2026 knowledge cutoff" · Text tokens: Input
+    //   $2, Cached input $0.1, Cache writes $2.5, Output $10 per 1M · "For requests with more than 272K input
+    //   tokens, input and cache rates double and output costs 1.5 times the short-context rate for the full
+    //   request." · Chat Completions `v1/chat/completions` Supported · features streaming, structured_outputs,
+    //   function_calling, file_search, image_input, web_search, prompt_caching. No Status line; the page
+    //   states no lifecycle word, so no providerLifecycle is written.
+    //   NOT WRITTEN from this page: costBatchPer1m ("Batch costs 50% of Standard rates" is a sentence, and the
+    //   field is read off a batch table, never computed); costCacheWritePer1m (the page's writes are 30 m and
+    //   12 h, not the 5 m / 1 h this field holds — gpt-6.1-sol's rule).
+    //   The tier above 272K is the page's own sentence applied to its own rates: input $2 × 2 = $4, cached
+    //   $0.1 × 2 = $0.2, output $10 × 1.5 = $15.
+    // THE TOOL RULE — the wire, not the page (B6). Probed 2026-12-01, one function tool get_weather(city) on
+    //   /v1/chat/completions (receipt v2/docs/receipts/probe-gpt-6.2-sol-tools-2026-12-01.json): no
+    //   reasoning_effort → HTTP 400 "Function tools with reasoning_effort are not supported for gpt-6.2-sol in
+    //   /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    //   (19:02:28Z); 'low' → the same 400 (19:02:30Z); 'none' → HTTP 400 "Unsupported value:
+    //   'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium',
+    //   'high', and 'xhigh'." (19:02:30Z); on /v1/responses with the tool → 200. 'medium', 'high' and 'xhigh'
+    //   were not called. No value the API accepts got a tool through on the wire this library speaks
+    //   (Chat Completions): maxTools 0 and the weakness `no_tools_on_chat_completions`, as gpt-6.1-sol. No
+    //   cliff is written (a capability-reducing rule fires only on probed + confirmed; maxTools 0 already
+    //   keeps a tool request off it).
+    // REGISTRY-ONLY: status 'preview' (no chain, no cost-mode route, no family head; an explicit
+    //   `ir.models` entry reaches it), no versionAdded. archetypePerf is JUDGMENT: gpt-6.1-sol's row, copied,
+    //   unmeasured. OpenAI's deprecations page names it as the replacement for gpt-5 (shutdown 2026-12-11).
+    id: 'gpt-6.2-sol',
+    verifiedAgainstDocs: '2026-12-08',
+    provider: 'openai',
+    status: 'preview',
+    // alpha.139 — no providerLifecycle is written: read 2026-12-08T07:05:07Z, the model page carries no Status
+    // line (its "Latest" badge is not a lifecycle word), and no page read states a lifecycle word for it.
+    // alpha.139 — read 2026-12-08 on https://developers.openai.com/api/docs/models/gpt-6.2-sol.md — the page says 'Input modalities: text, image'.
+    inputModalities: ['text', 'image'],
+    maxContextTokens: 1_050_000,
+    maxInputTokens: 922_000,
+    maxOutputTokens: 128_000,
+    maxTools: 0,
+    // Not stated on the page; moot at maxTools 0; carried true (the alpha.97 rule: unknown must not reduce).
+    parallelToolCalls: true,
+    structuredOutput: 'native',
+    systemPromptMode: 'inline',
+    streaming: true,
+    cliffs: [],
+    // 2026-12-08 — prices read 2026-12-08 on https://developers.openai.com/api/docs/models/gpt-6.2-sol.md (07:05:07Z):
+    //   Input $2 · Cached input $0.1 · Output $10 per 1M; above 272K input tokens input and cache rates double
+    //   and output is 1.5 times, for the full request.
+    costInputPer1m: 2.0,
+    costOutputPer1m: 10.0,
+    costTiers: [
+      {
+        overInputTokens: 272_000,
+        costInputPer1m: 4,
+        costOutputPer1m: 15,
+        cacheReadPer1m: 0.2,
+      },
+    ],
+    lowering: {
+      system: { mode: 'inline' },
+      // Cached input $0.1 = 0.05 × $2.
+      cache: { strategy: 'unsupported', minTokens: 1024, discount: 0.05 },
+      tools: { format: 'openai' },
+    },
+    recovery: [
+      { signal: 'rate_limit', action: 'escalate', reason: '429 — escalate to fallback chain' },
+      { signal: 'model_not_found', action: 'escalate', reason: 'Model deprecated/renamed — escalate (L-061)' },
+    ],
+    strengths: ['reasoning', 'agentic_coding', 'long_context', 'structured_output', 'reasoning_effort_knob'],
+    weaknesses: ['no_tools_on_chat_completions', 'pricing_cliff_at_272k'],
+    notes: 'GPT-6.2 Sol (doc-read 2026-12-08). "Our go-to model for everyday work, from coding to powering agents at scale." 1.05M context, max input 922,000, 128K max output, 2026-06-01 cutoff, $2/$10 ($0.10 cached = 5%, cache writes $2.50 for 30 minutes). Prompts over 272K input tokens: 2x input and cache rates and 1.5x output for the full request. The API rejects reasoning effort none. On Chat Completions (this library\'s wire) a function tool is refused at every effort probed (unset, low, none; 2026-12-01), so maxTools 0; the Responses API takes tools. Registry-only, status preview. archetypePerf is JUDGMENT: gpt-6.1-sol\'s row, unmeasured. OpenAI\'s deprecations page names it the replacement for gpt-5.',
+    family: 'openai-gpt',
+    archetypePerf: {
+      critique: 9,    // judgment — gpt-6.1-sol's row; unmeasured
+      plan: 9,
       generate: 8,
       ask: 8,
       extract: 8,
@@ -2968,8 +3089,8 @@ const PROFILES_RAW: ModelProfile[] = [
     //   Jun 01, 2026 knowledge cutoff · reasoning.effort none, low, medium
     //   (default), high, xhigh, max · Chat Completions Supported · "Tool calling
     //   requires the Responses API." — kgauto lowers OpenAI to
-    //   /v1/chat/completions, so on kgauto's wire this model takes no tools:
-    //   maxTools 0 (the gpt-6.1-sol precedent) · $1 in / $0.05 cached (5%) /
+    //   /v1/chat/completions; what this model does there with a tool is the
+    //   wire's word, below (THE TOOL RULE) · $1 in / $0.05 cached (5%) /
     //   $5 out, cache writes $1.25 (30-minute) · ">272K input tokens … 2x input
     //   and cache rates and 1.5x output for the full request" (MP) · PR Standard
     //   row `gpt-6.1-terra`: short $1.00 / $5.00 / cached $0.05, long $2.00 /
@@ -2977,6 +3098,26 @@ const PROFILES_RAW: ModelProfile[] = [
     //   No costCacheWritePer1m: the page's writes are 30m / 12h, not the 5m / 1h
     //   this field holds. No Status line on MP and the deprecations page names
     //   no lifecycle for it (read 23:36Z): no providerLifecycle is written.
+    // THE TOOL RULE — the wire says what the page does not (filing
+    //   docs/plans/2026-12-08-gpt-6-1-terra-takes-a-function-tool-with-reasoning-off-filing.md).
+    //   PROBED 2026-11-29, one call each way, one function tool get_weather(city) on
+    //   /v1/chat/completions (receipt v2/docs/receipts/probe-gpt-6-replacements-tools-chat-completions-2026-11-29.json,
+    //   calls[0] and calls[1]): no reasoning_effort → HTTP 400 invalid_request_error, param
+    //   reasoning_effort: "Function tools with reasoning_effort are not supported for gpt-6.1-terra in
+    //   /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    //   (04:36:45Z); the same body with reasoning_effort 'none' → HTTP 200, finish_reason tool_calls,
+    //   get_weather({"city":"Paris"}) (04:36:47Z). Carried as gpt-6-luna's cliff (tool_count ≥ 1 →
+    //   force_thinking_budget_zero): lowerOpenAI sends reasoning_effort 'none' and compile() says so with
+    //   the `reasoning-off-for-tools` advisory.
+    //   THE PAGE SAYS OTHERWISE, on every day it was read. Re-read 2026-12-07T13:02:45Z (curl -sL, HTTP 200,
+    //   4,618 bytes; 2026-11-30T02:53:32Z it was 4,588 bytes and these lines sat two lower, 15 · 59 · 81):
+    //   line 14–15 "`reasoning.effort` supports `none`, `low`, `medium` (default), `high`, `xhigh`, and `max`."
+    //   · line 17 "Tool calling requires the Responses API." · line 61 "| Chat Completions |
+    //   `v1/chat/completions` | Supported |" · line 83 "- function_calling". Unlike gpt-6-luna's page, it
+    //   does not state the reasoning_effort 'none' rule. A caller who needs the provider's documented path
+    //   uses the Responses API, which this library does not lower to.
+    //   (was: "so on kgauto's wire this model takes no tools: maxTools 0 (the gpt-6.1-sol precedent)",
+    //   until this release.)
     // versionAdded deliberately UNSET (the gpt-6.1-sol convention: the
     // archetype-less `openai-gpt` head stays on a stamped profile). Registry-only:
     // no chain row. (No closing brace may sit between `id` and `provider`.)
@@ -3002,12 +3143,27 @@ const PROFILES_RAW: ModelProfile[] = [
     //   "Maximum input tokens: 922,000" · "128,000 max output tokens". Tighter than 0.9 × window (945,000).
     maxInputTokens: 922_000,
     maxOutputTokens: 128_000,
-    maxTools: 0,
+    // 64 is the routing default gpt-6-luna carries, not a measured limit: one tool was probed
+    // (2026-11-29), never more, and the page states no tool count.
+    // (was: `maxTools: 0` — no tools on Chat Completions per the page — until this release.)
+    maxTools: 64,
     parallelToolCalls: true,
     structuredOutput: 'native',
     systemPromptMode: 'inline',
     streaming: true,
-    cliffs: [],
+    cliffs: [
+      {
+        // PROBED on the wire 2026-11-29, one call each way (see THE TOOL RULE above): no reasoning_effort
+        // → 400, reasoning_effort 'none' → 200 with the tool call. gpt-6-luna's rule, from Terra's own probe.
+        // (was: `cliffs: []`, until this release.)
+        metric: 'tool_count',
+        threshold: 1,
+        action: 'force_thinking_budget_zero',
+        reason:
+          "gpt-6.1-terra rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, tested 2026-11-29, 1 call; reasoning_effort 'none' → 200 with the tool call, 1 call): reasoning_effort 'none' is sent whenever the call offers tools. The provider's model page says otherwise: \"Tool calling requires the Responses API.\"",
+        evidence: { class: 'probed', lastProbed: '2026-11-29', verdict: 'confirmed' },
+      },
+    ],
     costInputPer1m: 1.0,
     costOutputPer1m: 5.0,
     // alpha.132 — prices read 2026-11-11 on https://developers.openai.com/api/docs/pricing (its .md form, 23:36Z), row `gpt-6.1-terra`:
@@ -3035,9 +3191,12 @@ const PROFILES_RAW: ModelProfile[] = [
       { signal: 'model_not_found', action: 'escalate', reason: 'Model deprecated/renamed — escalate (L-061)' },
     ],
     strengths: ['long_context', 'structured_output', 'reasoning_effort_knob', 'cost'],
-    weaknesses: ['no_tools_on_chat_completions', 'pricing_cliff_at_272k'],
+    // (was: ['no_tools_on_chat_completions', 'pricing_cliff_at_272k'], until this release: it takes a
+    // function tool on Chat Completions with reasoning_effort 'none', tested 2026-11-29.)
+    weaknesses: ['pricing_cliff_at_272k'],
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'GPT-6.1 Terra (doc-read 2026-11-11). "A fast, efficient model for visual reasoning, precise computer use, and clear, natural writing." 1.05M context, max input 922,000, 128K max output, 2026-06-01 cutoff, $1/$5 ($0.05 cached = 5%, cache writes $1.25 30m), batch $0.50/$2.50; >272K input: $2/$7.50 (costTiers). Reasoning effort none/low/medium (default)/high/xhigh/max. Tool calling is Responses-API-only per the page — kgauto speaks Chat Completions, so maxTools 0. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-6.1-sol minus one on every archetype; 0 brain rows.',
+      'GPT-6.1 Terra (doc-read 2026-11-11). "A fast, efficient model for visual reasoning, precise computer use, and clear, natural writing." 1.05M context, max input 922,000, 128K max output, 2026-06-01 cutoff, $1/$5 ($0.05 cached = 5%, cache writes $1.25 30m), batch $0.50/$2.50; >272K input: $2/$7.50 (costTiers). Reasoning effort none/low/medium (default)/high/xhigh/max. The page says "Tool calling requires the Responses API."; on Chat Completions, which this library speaks, one function tool was tested 2026-11-29: HTTP 400 with no reasoning_effort, HTTP 200 with the tool call at reasoning_effort none, 1 call each, so a tool-using call carries reasoning_effort none and says so (was: Responses-API-only per the page, so maxTools 0, until this release). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-6.1-sol minus one on every archetype.',
     family: 'openai-gpt',
     archetypePerf: {
       critique: 8,    // judgment — gpt-6.1-sol 9 − 1; unmeasured
@@ -3046,7 +3205,7 @@ const PROFILES_RAW: ModelProfile[] = [
       ask: 7,
       extract: 7,
       transform: 7,
-      hunt: 6,        // moot on kgauto's wire: no tools on Chat Completions (maxTools 0)
+      hunt: 6,        // judgment, unmeasured — tools reach it on Chat Completions with reasoning_effort none (one tool tested 2026-11-29), so a hunt runs without reasoning. (was: "moot on kgauto's wire: no tools on Chat Completions (maxTools 0)", until this release.)
       summarize: 5,
       classify: 5,
     },
@@ -3120,8 +3279,9 @@ const PROFILES_RAW: ModelProfile[] = [
         metric: 'tool_count',
         threshold: 1,
         action: 'force_thinking_budget_zero',
+        // our record (moved out of reason, 2026-12): probed 2026-11-12, n=1
         reason:
-          "gpt-6-luna rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, probed 2026-11-12, n=1; reasoning_effort 'none' → 200 with the tool call): the provider's remedy is reasoning_effort 'none', sent whenever the call offers tools.",
+          "gpt-6-luna rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, tested 2026-11-12, 1 call; reasoning_effort 'none' → 200 with the tool call): the provider's remedy is reasoning_effort 'none', sent whenever the call offers tools.",
         evidence: { class: 'probed', lastProbed: '2026-11-12', verdict: 'confirmed' },
       },
     ],
@@ -3153,8 +3313,10 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['cost', 'speed', 'structured_output'],
     weaknesses: ['reasoning_depth', 'pricing_cliff_at_272k'],
+    // our record (moved out of notes, 2026-12): probed 2026-11-12
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'GPT-6 Luna (doc-read 2026-11-11). "Our most efficient model for focused, high-volume tasks." 1.05M context, max input 922,000, 128K max output, 2026-05-18 cutoff, $0.10/$0.50 ($0.01 cached = 10%, cache writes $0.125 30m), batch $0.05/$0.25; >272K input: $0.20/$0.75 (costTiers). Reasoning effort none…max, default medium; Chat Completions function calling only with reasoning_effort none — probed 2026-11-12 (400 at the default, 200 at none), so a tool-using call carries reasoning_effort none and says so. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-5.6-luna minus one on every archetype; 0 brain rows.',
+      'GPT-6 Luna (doc-read 2026-11-11). "Our most efficient model for focused, high-volume tasks." 1.05M context, max input 922,000, 128K max output, 2026-05-18 cutoff, $0.10/$0.50 ($0.01 cached = 10%, cache writes $0.125 30m), batch $0.05/$0.25; >272K input: $0.20/$0.75 (costTiers). Reasoning effort none…max, default medium; Chat Completions function calling only with reasoning_effort none — tested 2026-11-12 (400 at the default, 200 at none), so a tool-using call carries reasoning_effort none and says so. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-5.6-luna minus one on every archetype.',
     family: 'openai-gpt',
     archetypePerf: {
       ask: 6,         // judgment — gpt-5.6-luna 7 − 1; unmeasured
@@ -3490,8 +3652,9 @@ const PROFILES_RAW: ModelProfile[] = [
         metric: 'tool_count',
         threshold: 1,
         action: 'force_thinking_budget_zero',
+        // our record (moved out of reason, 2026-12): probed 2026-10-06, n=1
         reason:
-          "gpt-5.6-luna rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, probed 2026-10-06, n=1): the provider's remedy is reasoning_effort 'none', sent whenever the call offers tools.",
+          "gpt-5.6-luna rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, tested 2026-10-06, 1 call): the provider's remedy is reasoning_effort 'none', sent whenever the call offers tools.",
         evidence: { class: 'probed', lastProbed: '2026-10-06', verdict: 'confirmed' },
       },
     ],
@@ -3522,7 +3685,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['cost', 'speed', 'structured_output', 'reliable_tool_use'],
     weaknesses: ['reasoning_depth', 'pricing_cliff_at_272k'],
-    notes: 'GPT-5.6 Luna (2026-09). Nano-tier positioning per OpenAI: cost-sensitive, high-volume. 1.05M context, 128K max output, 2026-02-16 cutoff, $0.20/$1.20 ($0.02 cached). Reasoning effort none…max, default medium. Bundled alpha.109 so the `openai-gpt` family head reads the same on the bundle and in the brain. archetypePerf = the brain row\'s judgment values (catalog-sync onboarding), unmeasured: 0 brain rows as of 2026-09-11.',
+    // our record (moved out of notes, 2026-12): Bundled alpha.109 so the `openai-gpt` family head reads the same on the bundle and in the brain.
+    // our record (moved out of notes, 2026-12): archetypePerf = the brain row's judgment values (catalog-sync onboarding), unmeasured: 0 brain rows as of 2026-09-11.
+    notes: 'GPT-5.6 Luna (2026-09). Nano-tier positioning per OpenAI: cost-sensitive, high-volume. 1.05M context, 128K max output, 2026-02-16 cutoff, $0.20/$1.20 ($0.02 cached). Reasoning effort none…max, default medium. archetypePerf is JUDGMENT, unmeasured.',
     archetypePerf: {
       ask: 7,
       hunt: 7,
@@ -3627,7 +3792,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['speed', 'volume', 'classification', '1m_context', 'cost'],
     weaknesses: ['complex_schemas', 'large_tool_sets', 'high_context_quality'],
-    notes: "Verified s37 (2026-05-21) against Google docs. Step-change positioning vs 2.5-flash on agentic loops per Google's release notes (Dec 2025). Pricing 1.67×/1.2× higher than 2.5-flash; cache discount 10× (vs 4× for 2.5). Status=preview until brain evidence accumulates.",
+    // our record (moved out of notes, 2026-12): Verified s37 (2026-05-21) against Google docs.
+    // our record (moved out of notes, 2026-12): Status=preview until brain evidence accumulates.
+    notes: "Step-change positioning vs 2.5-flash on agentic loops per Google's release notes (Dec 2025). Pricing 1.67×/1.2× higher than 2.5-flash; cache discount 10× (vs 4× for 2.5).",
     // Anchored to 2.5-flash archetypePerf as starter, with judgment adjustments
     // for Google's "step-change on agentic" positioning. Brain evidence (zero
     // rows today) will replace these starter values.
@@ -3721,7 +3888,10 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['low_cost', 'speed', 'volume', 'classification', 'summarize', '1m_context', 'cache_friendly'],
     weaknesses: ['complex_reasoning', 'large_tool_sets', 'complex_schemas', 'structured_output_unproven', 'long_context_quality'],
-    notes: "Verified s37 (2026-05-21) against Google docs. Sits between 2.5-flash-lite (cheaper) and 2.5-flash (more expensive) on cost frontier; 2.5× more expensive than initial template-clone. Cliffs hypothesized from Flash family — brain evidence pending.",
+    // our record (moved out of notes, 2026-12): Verified s37 (2026-05-21) against Google docs.
+    // our record (moved out of notes, 2026-12): ; 2.5× more expensive than initial template-clone
+    // our record (moved out of notes, 2026-12): — brain evidence pending
+    notes: "Sits between 2.5-flash-lite (cheaper) and 2.5-flash (more expensive) on cost frontier. Cliffs hypothesized from Flash family.",
     // Tier 2-3 floor for summarize/classify chains at the new (verified) price
     // point. ZERO brain rows — values are starter hypotheses anchored to
     // "smaller sibling of Flash at higher cost than 2.5-flash-lite." The first
@@ -3826,8 +3996,10 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['low_cost', 'speed', 'volume', 'classification', 'summarize', '1m_context', 'cache_friendly'],
     weaknesses: ['complex_reasoning', 'large_tool_sets', 'complex_schemas', 'structured_output_unproven', 'long_context_quality'],
+    // our record (moved out of notes, 2026-12): Onboarded s91 (2026-08-27) as the Google-named successor to availability-restricted gemini-2.5-flash-lite.
+    // our record (moved out of notes, 2026-12): — brain evidence pending
     notes:
-      'Onboarded s91 (2026-08-27) as the Google-named successor to availability-restricted gemini-2.5-flash-lite. $0.30/$2.50 per 1M, 1M context, 65K max output, cache $0.03/M (10× discount). "Fastest, most cost-effective 3.5 model for high-throughput execution." Cliffs hypothesized from the Flash family — brain evidence pending.',
+      '$0.30/$2.50 per 1M, 1M context, 65K max output, cache $0.03/M (10× discount). "Fastest, most cost-effective 3.5 model for high-throughput execution." Cliffs hypothesized from the Flash family.',
     // Lite-tier floor for summarize chains; the classify HEAD since alpha.130. Every value
     // but classify is a starter hypothesis anchored to the Flash-Lite family shape.
     archetypePerf: {
@@ -3943,7 +4115,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['agentic_loops', 'coding', '1m_context', 'parallel_tools', 'thinking_mode', 'sustained_frontier'],
     weaknesses: ['cost_vs_2_5_flash', 'no_brain_evidence_yet'],
-    notes: "Hand-onboarded s37 (2026-05-21) verified against Google docs. Stable status; positioned as Flash-family upgrade for agentic loops and coding. 5×/3.6× more expensive than 2.5-flash but Google claims step-change on sustained frontier work. archetypePerf adjustments are judgment-grounded starter hypotheses — brain evidence will validate within ~50 rows per archetype.",
+    // our record (moved out of notes, 2026-12): Hand-onboarded s37 (2026-05-21) verified against Google docs.
+    // our record (moved out of notes, 2026-12): — brain evidence will validate within ~50 rows per archetype
+    notes: "Stable status; positioned as Flash-family upgrade for agentic loops and coding. 5×/3.6× more expensive than 2.5-flash but Google claims step-change on sustained frontier work. archetypePerf adjustments are judgment-grounded starter hypotheses.",
     // Starter hypothesis: anchored to 2.5-flash archetypePerf with +1
     // adjustments where Google's positioning explicitly supports
     // (agentic/coding/sustained). Hunt held at 9 inherited from L-040 family
@@ -4048,7 +4222,12 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['agentic_loops', 'coding', '1m_context', 'parallel_tools', 'thinking_mode'],
     weaknesses: ['no_brain_evidence_yet'],
-    notes: 'LEGACY since alpha.101 (2026-09-03): superseded by gemini-3.7-flash as the gemini-flash family head; still served by Google, no shutdown date. Hand-onboarded s86 (2026-08-14), step-zero verified: 1,048,576 ctx / 65,536 out (Google model page). PRICING re-verified 2026-08-24 at publish: $0.75/$3.75 promo through 2026-12-31, $1.50/$7.50 from 2027-01-01 — the alpha.87 profile carried the post-promo rate as if current; corrected alpha.88. Docs status Stable; enters kgauto as preview per standing rule (availability != lifecycle, promotion via brain evidence). Function calling + structured outputs + thinking per docs; parallel tools assumed per Flash family (docs silent). First flagged by the release watcher s73 (2026-07-24); ~21 days in the onboarding queue (onboarded 2026-08-14).',
+    // our record (moved out of notes, 2026-12): LEGACY since alpha.101 (2026-09-03): superseded by gemini-3.7-flash as the gemini-flash family head;
+    // our record (moved out of notes, 2026-12): Hand-onboarded s86 (2026-08-14), step-zero verified: 1,048,576 ctx / 65,536 out (Google model page).
+    // our record (moved out of notes, 2026-12): — the alpha.87 profile carried the post-promo rate as if current; corrected alpha.88
+    // our record (moved out of notes, 2026-12): ; enters kgauto as preview per standing rule (availability != lifecycle, promotion via brain evidence)
+    // our record (moved out of notes, 2026-12): First flagged by the release watcher s73 (2026-07-24); ~21 days in the onboarding queue (onboarded 2026-08-14).
+    notes: 'Still served by Google, no shutdown date. PRICING re-verified 2026-08-24 at publish: $0.75/$3.75 promo through 2026-12-31, $1.50/$7.50 from 2027-01-01. Docs status Stable. Function calling + structured outputs + thinking per docs; parallel tools assumed per Flash family (docs silent).',
     archetypePerf: {
       hunt: 9,        // Flash-family parallel-tool tier (L-040); inherited from 3.5-flash
       classify: 7,
@@ -4110,8 +4289,9 @@ const PROFILES_RAW: ModelProfile[] = [
         metric: 'thinking_with_short_output',
         threshold: 512,
         action: 'force_thinking_budget_zero',
+        // our record (moved out of reason, 2026-12): probed 2026-09-03
         reason:
-          'Thinking tokens consume maxOutputTokens: at cap 300 the answer was cut at 10 tokens after 286 thoughts (probed 2026-09-03); 512 held 3/3.',
+          'Thinking tokens consume maxOutputTokens: at cap 300 the answer was cut at 10 tokens after 286 thoughts (tested 2026-09-03); 512 held 3/3.',
         evidence: { class: 'probed', lastProbed: '2026-09-03', verdict: 'confirmed' },
       },
     ],
@@ -4159,8 +4339,12 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['agentic_loops', 'coding', '1m_context', 'parallel_tools', 'thinking_mode'],
     weaknesses: ['no_brain_evidence_yet'],
+    // our record (moved out of notes, 2026-12): Bundled alpha.101 (2026-09-03), step-zero verified on Google's per-model page: 1,048,576 ctx / 65,536 out;
+    // our record (moved out of notes, 2026-12): — the price that was ABSENT when alpha.94 held this model back is now published
+    // our record (moved out of notes, 2026-12): Enters as current, not preview, because the brain already carried it current (auto-onboarded 2026-08-14) and on 2026-09-03 catalog-sync moved gemini-3.6-flash to legacy, which made this the live gemini-flash family head for every brain-connected consumer with ZERO observed rows — bundling it as current keeps bundled and brain consumers on the same head instead of splitting them.
+    // our record (moved out of notes, 2026-12): Zero brain evidence at bundling; the promotion-cold-start design (s95) is the structural answer, not this profile.
     notes:
-      'Bundled alpha.101 (2026-09-03), step-zero verified on Google\'s per-model page: 1,048,576 ctx / 65,536 out; thinking low/medium/high (minimal returns an error); function calling, structured outputs, caching, batch. PRICING verified 2026-09-03 on the pricing page: $0.75/$3.75 through 2026-12-31, $1.50/$7.50 from 2027-01-01 — the price that was ABSENT when alpha.94 held this model back is now published. Docs status Stable ("previous-generation" behind 3.8). Enters as current, not preview, because the brain already carried it current (auto-onboarded 2026-08-14) and on 2026-09-03 catalog-sync moved gemini-3.6-flash to legacy, which made this the live gemini-flash family head for every brain-connected consumer with ZERO observed rows — bundling it as current keeps bundled and brain consumers on the same head instead of splitting them. Cliffs + archetypePerf family-inherited from 3.6-flash and labelled unmeasured. Zero brain evidence at bundling; the promotion-cold-start design (s95) is the structural answer, not this profile.',
+      'Thinking low/medium/high (minimal returns an error); function calling, structured outputs, caching, batch. PRICING verified 2026-09-03 on the pricing page: $0.75/$3.75 through 2026-12-31, $1.50/$7.50 from 2027-01-01. Docs status Stable ("previous-generation" behind 3.8). Cliffs + archetypePerf family-inherited from 3.6-flash and labelled unmeasured.',
     archetypePerf: {
       hunt: 9,        // Flash-family parallel-tool tier (L-040); inherited from 3.6-flash (family-labelled, unmeasured)
       classify: 7,
@@ -4237,8 +4421,9 @@ const PROFILES_RAW: ModelProfile[] = [
         trials: 3,
         lastProbed: '2026-10-06',
         route: 'direct',
+        // our record (moved out of claim, 2026-12): (scripts/probe-thinking-held-point.mjs, direct)
         claim:
-          'Measured 2026-10-06 (scripts/probe-thinking-held-point.mjs, direct): 1.5K-token classify prompt, thinking default, cap 300 → 0/3 answered; thinking ate the cap (thoughts 285–289).',
+          'Measured 2026-10-06 (direct to the provider): 1.5K-token classify prompt, thinking default, cap 300 → 0/3 answered; thinking ate the cap (thoughts 285–289).',
       },
       {
         metric: 'thinking_with_short_output',
@@ -4285,8 +4470,12 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['agentic_loops', 'coding', '1m_context', 'parallel_tools', 'thinking_mode'],
     weaknesses: ['no_brain_evidence_yet'],
+    // our record (moved out of notes, 2026-12): Bundled alpha.101 (2026-09-03), step-zero verified on Google's per-model page: 1,048,576 ctx / 65,536 out;
+    // our record (moved out of notes, 2026-12): Enters as PREVIEW per the standing rule (availability != lifecycle): zero evidence anywhere, not in the brain yet, and family resolution never selects preview — promotion to current is an explicit call once it has rows.
+    // our record (moved out of notes, 2026-12): First sighted by the release watcher 2026-09-03.
+    // our record (moved out of notes, 2026-12): — one prompt, n = 9, a hint for whoever measures structured output next, not evidence for a rule
     notes:
-      'Bundled alpha.101 (2026-09-03), step-zero verified on Google\'s per-model page: 1,048,576 ctx / 65,536 out; thinking low/medium/high (minimal returns an error); function calling, structured outputs, caching, batch. PRICING verified 2026-09-03: $0.75/$3.75 through 2026-12-31, $1.50/$7.50 from 2027-01-01 (identical to 3.6/3.7). Docs status "New Stable", latest update September 2026. Enters as PREVIEW per the standing rule (availability != lifecycle): zero evidence anywhere, not in the brain yet, and family resolution never selects preview — promotion to current is an explicit call once it has rows. First sighted by the release watcher 2026-09-03. HINT, 2026-10-06 (not a rule): on the thinking-knee probe 3 of 9 answers at caps 512/1024/2048 were not valid JSON on a ~1.5K-token classify prompt that asks for JSON (every one finished STOP) — one prompt, n = 9, a hint for whoever measures structured output next, not evidence for a rule.',
+      'Thinking low/medium/high (minimal returns an error); function calling, structured outputs, caching, batch. PRICING verified 2026-09-03: $0.75/$3.75 through 2026-12-31, $1.50/$7.50 from 2027-01-01 (identical to 3.6/3.7). Docs status "New Stable", latest update September 2026. HINT, 2026-10-06 (not a rule): on the thinking-knee probe 3 of 9 answers at caps 512/1024/2048 were not valid JSON on a ~1.5K-token classify prompt that asks for JSON (every one finished STOP).',
     archetypePerf: {
       hunt: 9,        // Flash-family parallel-tool tier (L-040); inherited from 3.6-flash (family-labelled, unmeasured)
       classify: 7,
@@ -4407,8 +4596,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01 (was in the note below, until 2026-12-01; Amendment A 2 of
     // the 12-02 filing): re-read 2026-12-01T13:02:24Z, the December price is the one carried above; again at
     // 19:15:21Z, where the page gives the December price alone.
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'Gemini 4 Carbon (doc-read 2026-11-11; released 2026-11-10, Stable). "Our most capable reasoning model." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.1-pro-preview minus one on every archetype; 0 brain rows.',
+      'Gemini 4 Carbon (doc-read 2026-11-11; released 2026-11-10, Stable). "Our most capable reasoning model." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.1-pro-preview minus one on every archetype.',
     archetypePerf: {
       critique: 9,    // judgment — gemini-3.1-pro-preview 10 − 1; unmeasured
       plan: 9,
@@ -4461,9 +4651,16 @@ const PROFILES_RAW: ModelProfile[] = [
     // Promotion to 'current' is an explicit call once it has rows (the Fable 5 / Sonnet 5 /
     // gemini-3.8-flash precedent).
     status: 'preview',
-    // alpha.132 — the provider's word, read 2026-11-11T23:32Z on this model's page: Versions row
-    // "Stable: `gemini-4-argon`" → `active`; deprecations page: "No shutdown date announced".
-    providerLifecycle: { status: 'active', readOn: '2026-11-11', url: 'https://aistudio.google.com/docs/models/gemini-4-argon' },
+    // alpha.139 (R7) — the provider's word, read 2026-12-08T07:05:07Z (curl -sL, HTTP 200, 20,059 B) on
+    // https://aistudio.google.com/docs/deprecations, the callout above the Gemini 4 table: "`gemini-4-argon` is
+    // deprecated. Effective December 15, 2026, it will no longer be available to select in Google AI Studio.
+    // API requests to `gemini-4-argon` will automatically route to `gemini-4-carbon` at Gemini 4 Carbon
+    // rates." and its row: release October 13, 2026 · shutdown December 15, 2026 · replacement
+    // `gemini-4-carbon`. Recorded, not acted on: kgauto's own `status` above is not moved by it (the 11-06
+    // rule: a page's word is recorded, it does not demote).
+    // (was: { status: 'active', readOn: '2026-11-11', url: '…/docs/models/gemini-4-argon' } — read 2026-11-11T23:32Z,
+    // Versions row "Stable: `gemini-4-argon`", deprecations page "No shutdown date announced" — until alpha.139.)
+    providerLifecycle: { status: 'deprecated', readOn: '2026-12-08', url: 'https://aistudio.google.com/docs/deprecations', retirementFloor: '2026-12-15', replacement: 'gemini-4-carbon' },
     // alpha.132 — read 2026-11-11 on https://aistudio.google.com/docs/models/gemini-4-argon (23:32Z) — the page says 'Inputs: Text, Image, Video, Audio, and PDF'.
     inputModalities: ['text', 'image', 'audio', 'video', 'pdf'],
     maxContextTokens: 1_048_576,
@@ -4520,8 +4717,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // 2026-12-01 — RE-READ THE PRICE ON 2026-12-01 (was in the note below, until 2026-12-01; Amendment A 2 of
     // the 12-02 filing): re-read 2026-12-01T13:02:24Z, the December price is the one carried above; again at
     // 19:15:21Z, where the page gives the December price alone.
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'Gemini 4 Argon (doc-read 2026-11-11; released 2026-10-13, Stable). "Our efficient Gemini 4 frontier reasoning model … faster responses and lower token spend per turn compared to Gemini 4 Carbon." 1,048,576 ctx (unified), 65,536 max output (long decode not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE and equal to Carbon\'s: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag. Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-4-carbon minus one on every archetype; 0 brain rows.',
+      'Gemini 4 Argon (doc-read 2026-11-11; released 2026-10-13, Stable). "Our efficient Gemini 4 frontier reasoning model … faster responses and lower token spend per turn compared to Gemini 4 Carbon." 1,048,576 ctx (unified), 65,536 max output (long decode not modelled), text/image/video/audio/PDF in. PRICE IS TIME-BOUND ON THE PAGE and equal to Carbon\'s: $2/$10 (cache $0.10, batch $1/$5) through 2026-11-30, $4/$20 (cache $0.20, batch $2/$10) from 2026-12-01 — the profile carries the price in force on 2026-12-01. Implicit caching only. Not on the Free tier. No family tag. Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-4-carbon minus one on every archetype.',
     archetypePerf: {
       critique: 8,    // judgment — gemini-4-carbon 9 − 1; unmeasured
       plan: 8,
@@ -4625,8 +4823,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['speed', 'cost', '1m_context', 'agentic_coding', 'tool_use', 'structured_output'],
     weaknesses: ['no_brain_evidence_yet'],
+    // our record (moved out of notes, 2026-12): ; 0 brain rows
     notes:
-      'Gemini 4 Hydrogen (doc-read 2026-11-15; released 2026-11-12, Stable). "speed and efficiency for everyday coding and agentic workflows." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in, thinking low/medium/high/xhigh. $1.50/$7.50 (implicit cache $0.075, batch $0.75/$3.75), no date bound on the page. Implicit caching only. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.8-flash minus one on every archetype; 0 brain rows.',
+      'Gemini 4 Hydrogen (doc-read 2026-11-15; released 2026-11-12, Stable). "speed and efficiency for everyday coding and agentic workflows." 1,048,576 ctx (unified), 65,536 max output (long decode up to 1,048,576 not modelled), text/image/video/audio/PDF in, thinking low/medium/high/xhigh. $1.50/$7.50 (implicit cache $0.075, batch $0.75/$3.75), no date bound on the page. Implicit caching only. No family tag (the page maps to no existing tier). Registry-only, status preview (no chain or cost-mode route until promoted). archetypePerf is JUDGMENT, cold start: gemini-3.8-flash minus one on every archetype.',
     archetypePerf: {
       hunt: 8,        // judgment — gemini-3.8-flash 9 − 1; unmeasured
       classify: 6,
@@ -4637,6 +4836,107 @@ const PROFILES_RAW: ModelProfile[] = [
       plan: 6,
       extract: 6,
       critique: 4,
+    },
+  },
+  {
+    // ── Gemini 4 Neon — onboarded from Step 2c's line (2026-12-06) ─────────
+    // Filing: docs/plans/2026-12-05-onboarding-what-step-2c-reports-filing.md (R1, R2, Amendment A 2–3).
+    // PROVENANCE — read 2026-12-06 (curl -sL, each HTTP 200; times UTC) from
+    // https://aistudio.google.com/docs/models/gemini-4-neon (MP, 13:03:50Z, 9,080 B),
+    // https://aistudio.google.com/docs/pricing (PR, section `gemini-4-neon`, 13:03:51Z, 111,849 B) and
+    // https://aistudio.google.com/docs/deprecations (DP, 13:03:51Z, 19,961 B):
+    //   MP: "Gemini 4 Neon (`gemini-4-neon`) brings frontier-level intelligence with fast
+    //   end-to-end task completion across complex software engineering, knowledge work, and
+    //   science workflows, featuring a unified 1M-token context window and long decode up to
+    //   1M tokens." · "Inputs Text, Image, Video, Audio, and Documents (PDF, Office,
+    //   OpenDocument)" · "Output Text" · "Context window (unified input and output token limit)
+    //   1,048,576" · "Max output 65,536 (default synchronous) / up to 1,048,576 (with long
+    //   decode)" · Function calling, Structured outputs, Code execution, Computer use, File
+    //   search, URL context, Grounding with Google Search and Maps: supported · Thinking
+    //   "Supported (low, medium, high, xhigh)" · Tool retrieval "Supported (Preview)" · Context
+    //   caching "Supported (Implicit only)", "Explicit caching is not supported." · Audio
+    //   generation, Image generation, Live API: not supported · Batch API, Flex and Priority
+    //   inference: supported · Versions "Stable: `gemini-4-neon`" · Latest update "November
+    //   2026" · "Gemini 4 Neon is not available on the Free tier."
+    //   PR Standard, paid tier, per 1M: Input price "$3.00"; Output price (including thinking
+    //   tokens) "$15.00"; Context caching price "$0.15" "Implicit caching only (explicit caching
+    //   is not supported)." Batch: "$1.50" / "$7.50" / "$0.075"; Flex the same as Batch;
+    //   Priority "$5.40" / "$27.00" / "$0.27". No dated step on any tab of the section (R3: none
+    //   to write). The model page's own Pricing tabs give the same figures.
+    //   DP: `gemini-4-neon` released "November 18, 2026", "No shutdown date announced".
+    // FAMILY: none written — the page names no tier that maps to an existing family tag
+    //   (flash / flash-lite / pro), and deriveFamilyFromModelId returns null for this id
+    //   (the Carbon / Argon / Hydrogen convention); reachable by an explicit `ir.models` entry.
+    // INHERITED from gemini-4-carbon, not on the page: maxTools, parallelToolCalls,
+    //   systemPromptMode, streaming, recovery, the cache's minTokens (Amendment A 2). The
+    //   thinking field is the shape Hydrogen's profile uses for the same "Supported (low,
+    //   medium, high, xhigh)" sentence. No cliff: a limit nobody measured is not written.
+    // versionAdded UNSET; registry-only (no chain row).
+    // (No closing brace may sit between `id` and `provider`.)
+    id: 'gemini-4-neon',
+    verifiedAgainstDocs: '2026-12-06',
+    provider: 'google',
+    // 'preview', not 'current' (the alpha.132 R1 reasoning, Carbon's comment): 'current' would
+    // enter every cost-mode chain above the floor; 'preview' keeps it out of every chain, cost
+    // mode, family resolution and the advisor's candidate lists. No tier added, no head moved.
+    status: 'preview',
+    // The provider's word, read 2026-12-06T13:03:50Z on this model's page: Versions row "Stable:
+    // `gemini-4-neon`"; Stable is written `active` (the alpha.127 convention). DP (13:03:51Z):
+    // "November 18, 2026", "No shutdown date announced" — no retirement floor.
+    providerLifecycle: { status: 'active', readOn: '2026-12-06', url: 'https://aistudio.google.com/docs/models/gemini-4-neon' },
+    // The type has a word for PDF and none for Office or OpenDocument documents, so those two are written nowhere.
+    // read 2026-12-06 on https://aistudio.google.com/docs/models/gemini-4-neon (13:03:50Z) — the page says 'Inputs Text, Image, Video, Audio, and Documents (PDF, Office, OpenDocument)'.
+    inputModalities: ['text', 'image', 'audio', 'video', 'pdf'],
+    maxContextTokens: 1_048_576, // MP: "Context window (unified input and output token limit) 1,048,576"
+    // MP: "Max output 65,536 (default synchronous) / up to 1,048,576 (with long decode)". R1: the default
+    // synchronous figure; the long-decode figure (1,048,576) is quoted here and written nowhere.
+    maxOutputTokens: 65_536,
+    maxTools: 128, // INHERITED from gemini-4-carbon, not on the page
+    parallelToolCalls: true, // INHERITED from gemini-4-carbon, not on the page
+    structuredOutput: 'native', // MP: Structured outputs supported
+    systemPromptMode: 'separate', // INHERITED from gemini-4-carbon, not on the page
+    streaming: true, // INHERITED from gemini-4-carbon, not on the page
+    cliffs: [],
+    costInputPer1m: 3.0,   // PR Standard: Input price "$3.00"
+    costOutputPer1m: 15.0, // PR Standard: Output price (including thinking tokens) "$15.00"
+    // 2026-12-06 — prices read 2026-12-06 on https://aistudio.google.com/docs/pricing (13:03:51Z), section `gemini-4-neon`:
+    //   Batch tab: Input "$1.50", Output "$7.50". No cache-WRITE price on the page (implicit
+    //   caching only), so none is written.
+    costBatchPer1m: { input: 1.5, output: 7.5 },
+    lowering: {
+      ...GOOGLE_LOWERING_BASE,
+      // PR context caching "$0.15" = 0.05 × $3.00. MP: Context caching "Supported (Implicit only)",
+      // "Explicit caching is not supported." The type's shape for implicit, marker-free caching is
+      // OpenAI's (`strategy: 'unsupported'` with the discount), as on Hydrogen, Carbon and Argon.
+      // minTokens: INHERITED from gemini-4-carbon, not on the page.
+      cache: { ...GOOGLE_LOWERING_BASE.cache, strategy: 'unsupported', discount: 0.05 },
+      // MP: Thinking "Supported (low, medium, high, xhigh)" — Hydrogen's shape for the same sentence.
+      thinking: { field: 'generationConfig.thinkingConfig.thinkingBudget', default: 'auto' },
+    },
+    // INHERITED from gemini-4-carbon, not on the page
+    recovery: [
+      {
+        signal: 'malformed_function_call',
+        action: 'escalate',
+        reason: 'MALFORMED_FUNCTION_CALL — escalate',
+      },
+    ],
+    // judgment: Carbon's strengths, with 'speed' for the page's "fast end-to-end task completion"; unmeasured.
+    strengths: ['reasoning', 'speed', '1m_context', 'agentic_coding', 'structured_output', 'tool_use'],
+    weaknesses: ['no_brain_evidence_yet'],
+    // R2 of the filing: the note holds the page's words; why the scores are what they are sits in the comments on them.
+    notes:
+      'Gemini 4 Neon (doc-read 2026-12-06; released 2026-11-18, Stable). "brings frontier-level intelligence with fast end-to-end task completion across complex software engineering, knowledge work, and science workflows." 1,048,576 ctx (unified input and output), 65,536 max output (default synchronous), text/image/video/audio/documents in, text out, thinking low/medium/high/xhigh. $3.00/$15.00 (implicit cache $0.15, batch $1.50/$7.50), no date bound on the page. Implicit caching only; explicit caching is not supported. Not available on the Free tier.',
+    archetypePerf: {
+      critique: 9,   // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      plan: 9,       // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      ask: 8,        // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      generate: 8,   // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      extract: 8,    // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      transform: 7,  // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      hunt: 8,       // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      summarize: 7,  // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
+      classify: 6,   // judgment: gemini-4-carbon's row, unmeasured; the page calls it frontier-level
     },
   },
 
@@ -4755,7 +5055,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['quality', 'tool_use', 'long_context', 'cache_friendly', 'extended_thinking'],
     weaknesses: [],
-    notes: "Sonnet 5 (2026-06): near-Opus quality on coding/agentic work at Sonnet cost. Verified 2026-07-02 against the claude-api reference: 1M ctx, 128k out (clone's 64k corrected), $3/$15 sticker (intro $2/$10 through 2026-08-31). New tokenizer ~30% more tokens vs sonnet-4-6. Consumer hazards: non-default temperature/top_p/top_k 400 (temp:0 rejected — deterministic-scoring consumers must omit); thinking defaults to adaptive when omitted. status:preview — no brain evidence yet; earns placement via the machinery.",
+    // our record (moved out of notes, 2026-12): (clone's 64k corrected)
+    // our record (moved out of notes, 2026-12): — no brain evidence yet; earns placement via the machinery
+    notes: "Sonnet 5 (2026-06): near-Opus quality on coding/agentic work at Sonnet cost. Verified 2026-07-02 against the claude-api reference: 1M ctx, 128k out, $3/$15 sticker (intro $2/$10 through 2026-08-31). New tokenizer ~30% more tokens vs sonnet-4-6. Consumer hazards: non-default temperature/top_p/top_k 400 (temp:0 rejected — deterministic-scoring consumers must omit); thinking defaults to adaptive when omitted. status:preview.",
     // Master plan §6.2 anchor. Tier 0 for plan/generate/ask/extract/transform
     // in starter chains; tier 1 cross-provider for hunt/summarize/classify.
     archetypePerf: {
@@ -4868,8 +5170,9 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     strengths: ['quality', 'tool_use', 'long_context', 'cache_friendly'],
     weaknesses: [],
+    // our record (moved out of notes, 2026-12): , 0 brain rows
     notes:
-      'Claude Sonnet 5.5 (doc-read 2026-10-06; cache read re-read 2026-10-25). $2/$10 (same as Sonnet 5), cache reads $0.10 (0.05×; was $0.20 / 0.1× until 2026-10-25), 1M ctx, 128K out, adaptive thinking (between_tools turns up-front thinking off; disabled is a 400), default effort high, cutoff Jun 2026, retirement not sooner than 2027-09-28. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — kgauto drops them and says so. Its thinking blocks are read by Claude Opus 5.5 on the Claude API and Google Cloud (Opus 5.5 migration guide); any other fallover runs without them (call() strips them and says so). The vendor\'s line, 2026-10-06: "The best combination of speed and intelligence"; comparative latency "Fast" (tier kept from Sonnet 5, unmeasured). archetypePerf is JUDGMENT, 0 brain rows.',
+      'Claude Sonnet 5.5 (doc-read 2026-10-06; cache read re-read 2026-10-25). $2/$10 (same as Sonnet 5), cache reads $0.10 (0.05×; was $0.20 / 0.1× until 2026-10-25), 1M ctx, 128K out, adaptive thinking (between_tools turns up-front thinking off; disabled is a 400), default effort high, cutoff Jun 2026, retirement not sooner than 2027-09-28. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Its thinking blocks are read by Claude Opus 5.5 on the Claude API and Google Cloud (Opus 5.5 migration guide); any other fallover runs without them (call() strips them and says so). The vendor\'s line, 2026-10-06: "The best combination of speed and intelligence"; comparative latency "Fast" (tier kept from Sonnet 5, unmeasured). archetypePerf is JUDGMENT.',
     family: 'claude-sonnet',
     // COLD-START PRIOR = claude-sonnet-5's prior MINUS ONE on every archetype
     // (judgment): the `claude-sonnet` head stays on the incumbent until the
@@ -4967,8 +5270,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // stop enforcing it; it is not enough to claim the opposite, which is why
     // probedLimits below carries the route.
     weaknesses: [],
+    // our record (moved out of notes, 2026-12): — no brain evidence yet; earns placement via the machinery
     notes:
-      'GLM-5.2 (Z.ai, 2026-06): agentic-coding flagship. 1,048,576 ctx / 131,072 max out. $1.40/$4.40 per 1M; cached input $0.26/M (automatic caching, no marker; storage limited-time free as of 2026-07-18). Thinking on by default (`thinking.type`), `reasoning_effort` max..none. Parallel tool calls UNDOCUMENTED on the hosted API — profile says false until doc or probe evidence. status:preview — no brain evidence yet; earns placement via the machinery.',
+      'GLM-5.2 (Z.ai, 2026-06): agentic-coding flagship. 1,048,576 ctx / 131,072 max out. $1.40/$4.40 per 1M; cached input $0.26/M (automatic caching, no marker; storage limited-time free as of 2026-07-18). Thinking on by default (`thinking.type`), `reasoning_effort` max..none. Parallel tool calls UNDOCUMENTED on the hosted API — profile says false until doc or probe evidence. status:preview.',
     // Starter hypotheses — verify with telemetry/probes; NO brain evidence
     // yet. Anchored on the vendor's agentic-coding positioning at a
     // mid-cost tier, discounted for the unproven parallel-tool story.
@@ -5045,8 +5349,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // reasoner with no off switch; no measured p50 yet, the tag is the
     // honest prior (reasoner family precedent: deepseek-v4-pro ~48s).
     weaknesses: ['cost', 'latency'],
+    // our record (moved out of notes, 2026-12): — earns placement via the machinery
     notes:
-      'Kimi K3 (Moonshot, API live 2026-07-16): 2.8T-param open-weight flagship, native vision. 1,048,576 ctx; max_completion_tokens default 131,072, ceiling 1,048,576. $3.00/$15.00 per 1M, cache-hit input $0.30/M (automatic caching). Reasoning ALWAYS ON (reasoning_effort max only, cannot disable; responses may carry reasoning_content). Wire quirks: temperature fixed 1.0 / top_p 0.95 / n 1 (kgauto never emits those); vision input must be base64 or ms://file-id — public image URLs rejected. status:preview — earns placement via the machinery.',
+      'Kimi K3 (Moonshot, API live 2026-07-16): 2.8T-param open-weight flagship, native vision. 1,048,576 ctx; max_completion_tokens default 131,072, ceiling 1,048,576. $3.00/$15.00 per 1M, cache-hit input $0.30/M (automatic caching). Reasoning ALWAYS ON (reasoning_effort max only, cannot disable; responses may carry reasoning_content). Wire quirks: temperature fixed 1.0 / top_p 0.95 / n 1 (this library never emits those); vision input must be base64 or ms://file-id — public image URLs rejected. status:preview.',
     // Starter hypotheses — verify with telemetry/probes; NO brain evidence
     // yet. Anchored on documented long-horizon-agentic + parallel-tool
     // strengths; discounted on terse archetypes where always-on reasoning

@@ -770,7 +770,11 @@ function lowerOpenAI(
       // alpha.121 — `force_thinking_budget_zero` lowers to `'none'` on OpenAI
       // (gpt-5.6-luna's tool rule, the provider's own remedy). It wins over the
       // terse clamp's `'low'`: luna answers a tool call at any effort but none
-      // with HTTP 400. No other OpenAI profile carries a thinking-zero cliff.
+      // with HTTP 400. Three OpenAI profiles carry a thinking-zero cliff (tool_count ≥ 1 →
+      // force_thinking_budget_zero): gpt-5.6-luna, gpt-6-luna and gpt-6.1-terra (alpha.139, from
+      // the bundle: allProfiles() filtered to provider 'openai' with that action). gpt-6.1-sol and
+      // gpt-6.2-sol carry none: they refuse 'none', so a tool request never reaches them (maxTools 0).
+      // (was: "No other OpenAI profile carries a thinking-zero cliff.", until alpha.139.)
       reasoning_effort: hints.forceThinkingZero ? 'none' : hints.forceTerseOutput ? 'low' : undefined,
       parallel_tool_calls: openaiParallelToolCalls,
     },

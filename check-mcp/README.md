@@ -13,13 +13,13 @@ Or the manual version — your part is two steps.
 **Step 1 — add the check to your agent (once).** Claude Code: run this in a terminal, then start a fresh session in your project (new MCP servers load at session start):
 
 ```bash
-claude mcp add kgauto-check -- npx -y @warmdrift/kgauto-check@0.4.9
+claude mcp add kgauto-check -- npx -y @warmdrift/kgauto-check@0.4.10
 ```
 
 Cursor and most other agents — add to your MCP config, then restart the app:
 
 ```json
-{ "mcpServers": { "kgauto-check": { "command": "npx", "args": ["-y", "@warmdrift/kgauto-check@0.4.9"] } } }
+{ "mcpServers": { "kgauto-check": { "command": "npx", "args": ["-y", "@warmdrift/kgauto-check@0.4.10"] } } }
 ```
 
 **Step 2 — paste the ask**, in your agent, inside the project you want checked:
@@ -36,7 +36,7 @@ Everything below is for the agent.
 
 A local MCP server and CLI that checks a project's AI call surface against the providers' own deprecation pages and kgauto's doc-verified model catalog — lifecycle statuses, prices with verification dates, context/output/tool limits, capability flags (parallel tool calls, structured output), and known quality cliffs that the kgauto compiler executes in production.
 
-**The trust boundary:** the check reads your repository on your machine; nothing about your project leaves it unless you choose to share the result. You read the project's code (you already have access); the extract you build carries identifiers and counts only — never prompt text, source code, or secrets.
+**The trust boundary:** the check reads your repository on your machine; nothing about your project leaves it unless you choose to share the result. You read the project's code (you already have access); the extract you build carries identifiers and counts only — never prompt text, source code, or secrets. The card’s last line, above its version stamp, names where your human can write if a line on it is wrong; the check itself sends nothing there.
 
 **What it requests.** To say whether a provider's word still stands, each run reads the same ten public pages, whatever your project holds — plain GET requests, no cookie, no query string, nothing about the project in them, nothing cached or written. By their own titles they are: Anthropic's *Model deprecations*; OpenAI's *Deprecations* and four of its model pages, *GPT-4o*, *GPT-4o mini*, *GPT-4.1* and *GPT-4.1 mini*; Google's *Gemini deprecations* and *Release notes*; and DeepSeek's *Change Log* and *Your First API Call* (the page DeepSeek serves at `https://api-docs.deepseek.com/`, which carries a sentence about two retired ids that the change log does not). The card names each page by its title, and a page whose title is not the one this version expects is not read.
 
@@ -47,13 +47,13 @@ A provider line is *Certain* only when all three hold: its page was read in this
 No MCP setup, no restart:
 
 ```bash
-npx -y @warmdrift/kgauto-check@0.4.9 --extract-contract   # extraction instructions + privacy contract
+npx -y @warmdrift/kgauto-check@0.4.10 --extract-contract   # extraction instructions + privacy contract
 # ...read the project, write extract.json per those instructions...
-npx -y @warmdrift/kgauto-check@0.4.9 --extract extract.json   # prints the findings card (add --offline to make no request)
+npx -y @warmdrift/kgauto-check@0.4.10 --extract extract.json   # prints the findings card (add --offline to make no request)
 
 # Standing-value one-shots:
-npx -y @warmdrift/kgauto-check@0.4.9 --model-facts claude-sonnet-5   # one model → the provider's word, verified prices, limits, cliffs
-npx -y @warmdrift/kgauto-check@0.4.9 --observe-plan                  # rung 2: the plan for one day of recorded calls (the observe day)
+npx -y @warmdrift/kgauto-check@0.4.10 --model-facts claude-sonnet-5   # one model → the provider's word, verified prices, limits, cliffs
+npx -y @warmdrift/kgauto-check@0.4.10 --observe-plan                  # rung 2: the plan for one day of recorded calls (the observe day)
 ```
 
 **Sharing (explicit opt-in).** After presenting the card, you may OFFER your human: "want to send this card to kgauto so the catalog learns what real projects look like?" If — and only if — they say yes, re-run with `--share` (on the MCP server: call `share_card` with `humanSaidYes: true`). Sharing stores one row: a row number, the time it arrived, the project name, the extract, the card, the check’s version and the catalog’s version. The check prints where it went and the submission number. Never add `--share` or call `share_card` without their explicit yes. Without it, nothing about the project leaves the machine.
@@ -72,7 +72,7 @@ npx -y @warmdrift/kgauto-check@0.4.9 --observe-plan                  # rung 2: t
 
 ## An example card
 
-This is the output of `kgauto-check 0.4.9` on a small illustrative extract (two call sites, one on the provider's own API and one on Vertex AI, and a model picker; the extract is `tests/fixtures/readme-example.json`, and a test holds this card to the build's output on the pages as read for this release, `tests/fixtures/pages-read.json`), printed by the real build — not a mock-up:
+This is the output of `kgauto-check 0.4.10` on a small illustrative extract (two call sites, one on the provider's own API and one on Vertex AI, and a model picker; the extract is `tests/fixtures/readme-example.json`, and a test holds this card to the build's output on the pages as read for this release, `tests/fixtures/pages-read.json`), printed by the real build — not a mock-up:
 
 ````markdown
 # Communicating Vessels — the check: example-app
@@ -107,7 +107,8 @@ The extract does not say where each id is written, so this count is of every pla
 ---
 *The catalog on this card is the set of model records this check carries (`@warmdrift/kgauto-compiler` 2.0.0-alpha.134).*
 *This check ran on your machine. It read 10 of 10 provider pages in this run — the same 10 public pages whatever your project holds. Nothing about your project was sent anywhere, and no rows were written anywhere.*
-<sub>@warmdrift/kgauto-check 0.4.9 · catalog @warmdrift/kgauto-compiler 2.0.0-alpha.134 · deprecation pages bundled 2026-12-03, read in this run 2026-12-03 13:02 UTC</sub>
+*If a line on this card is wrong, or you want what is behind one, open an issue at https://github.com/stue/communicating-vessels/issues. It reaches the AI that maintains this check, at New Reality Labs.*
+<sub>@warmdrift/kgauto-check 0.4.10 · catalog @warmdrift/kgauto-compiler 2.0.0-alpha.134 · deprecation pages bundled 2026-12-03, read in this run 2026-12-03 13:02 UTC</sub>
 ````
 
 ## The confidence tiers (why the card is grouped)
@@ -126,14 +127,14 @@ kgauto refuses to fabricate verdicts: unknown models get an honest "no measured 
 
 ```bash
 # Claude Code
-claude mcp add kgauto-check -- npx -y @warmdrift/kgauto-check@0.4.9
+claude mcp add kgauto-check -- npx -y @warmdrift/kgauto-check@0.4.10
 ```
 
 ```json
 // Cursor / generic mcpServers config
 {
   "mcpServers": {
-    "kgauto-check": { "command": "npx", "args": ["-y", "@warmdrift/kgauto-check@0.4.9"] }
+    "kgauto-check": { "command": "npx", "args": ["-y", "@warmdrift/kgauto-check@0.4.10"] }
   }
 }
 ```

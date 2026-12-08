@@ -112,6 +112,8 @@ export type { CompileForAISDKv6Result } from './compile-aisdk.js';
 export { configureBrain, clearBrain, record, recordOutcome, recordShadowProbe, buildShadowProbeRow, isBrainSync } from './brain.js';
 // alpha.87 — KGAUTO_SOURCE env default for the synthetic self-mark (exported for tests + operator scripts).
 export { resolveOutcomeSource, _testResetOutcomeSourceWarning } from './brain.js';
+// alpha.139 (R5/B5) — the scrub a failed row's error_message passes through (exported, tested).
+export { scrubErrorMessage, ERROR_MESSAGE_MAX_CHARS } from './brain.js';
 export type { BrainConfig, OutcomePayload, ShadowProbeRecordInput } from './brain.js';
 // alpha.61 (G1 reliability floor) — delivery ledger + bounded dead-letter.
 export { brainHealth, peekBrainDeadLetter, flushBrainDeadLetter } from './brain.js';
@@ -138,6 +140,10 @@ export {
   parseJudgeVerdict,
   combineOrderSwappedVerdicts,
   renderIrForJudge,
+  // alpha.139 (B4) — the judge's input with its cut, and the brief's version + sentence.
+  composeJudgeInput,
+  JUDGE_BRIEF_VERSION,
+  JUDGE_REQUEST_RULES_SENTENCE,
   JUDGE_RUBRICS,
   // Release B — strategy axis + loss-triggered wording attribution.
   withDisciplineContract,
@@ -170,8 +176,14 @@ export {
   MAX_ATTRITION,
   // alpha.128 — the run headline, "not worse on N of M judged cases".
   notWorseOn,
+  // alpha.139 (B1) — what a run is made of: the one definition, and its lookup.
+  computeRunComposition,
+  lookupSourcesByHandle,
+  SOURCE_LOOKUP_CHUNK,
 } from './golden-eval.js';
 export type {
+  GoldenRunComposition,
+  CompositionCaseInput,
   GoldenEvalOptions,
   GoldenEvalRunResult,
   GoldenEvalCase,

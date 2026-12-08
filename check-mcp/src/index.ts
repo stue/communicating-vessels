@@ -1,4 +1,4 @@
-export { runCheck, renderCard, analyseModel, DESTINATION_SENTENCE, destinationSentence, ageSentence, STALE_AFTER_DAYS } from './engine.js';
+export { runCheck, renderCard, analyseModel, DESTINATION_SENTENCE, DOOR_SENTENCE, destinationSentence, ageSentence, STALE_AFTER_DAYS } from './engine.js';
 export type { Finding, CheckResult, Confidence, Severity, EngineOptions, ModelAnalysis } from './engine.js';
 export { ExtractSchema, CallSiteSchema, ModelMentionSchema, SiteContextSchema } from './extract.js';
 export type { Extract, CallSite, ModelMention, SiteContext } from './extract.js';

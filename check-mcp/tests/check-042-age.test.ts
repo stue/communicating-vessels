@@ -31,7 +31,9 @@ describe('0.4.2 R3 — the card says its age when that matters', () => {
     const lines = card.split('\n');
     const i = lines.findIndex((l) => AGE.test(l));
     expect(lines[i - 1]).toContain('This check ran on your machine');
-    expect(lines[i + 1]).toMatch(/^<sub>@warmdrift\/kgauto-check .* deprecation pages bundled /);
+    // 0.4.10 (R2): the door line sits between the age sentence and the stamp (until 0.4.10 the stamp was lines[i + 1])
+    expect(lines[i + 1]).toMatch(/^\*If a line on this card is wrong, /);
+    expect(lines[i + 2]).toMatch(/^<sub>@warmdrift\/kgauto-check .* deprecation pages bundled /);
     expect(lines.filter((l) => AGE.test(l)).length).toBe(1);
   });
 

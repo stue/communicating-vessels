@@ -15,7 +15,11 @@ const NPX = `npx -y @warmdrift/kgauto-check@${CHECK_VERSION}`;
 const READ_SENTENCE =
   'To say whether a provider’s word still stands, each run reads the same public provider pages whatever your project holds; --offline makes no request, and each provider line then gives the day its page was read.'; // Amendment A4: until fix pass 1 this sentence gave one day for all the lines
 
-export const USAGE = `kgauto-check ${CHECK_VERSION}
+/** 0.4.10 (R4): said once, wherever the agent is told to present the card verbatim. */
+const DOOR_FOR_AGENT =
+  "The card's last line above the version stamp is for your human: it says where to write if a line is wrong. Show it with the rest. Do not write there yourself.";
+
+export const USAGE =`kgauto-check ${CHECK_VERSION}
 
 usage:
   ${NPX} --extract-contract
@@ -30,7 +34,7 @@ ${SHARE_STORED_SENTENCE}`;
 
 export const SERVER_INSTRUCTIONS = `You are talking to kgauto-check, a local checker for AI call surfaces. ${DESTINATION_SENTENCE}
 
-Flow: (1) call start_check to get extraction instructions, (2) read THIS project's code yourself and build the extract, (3) call run_check with it, (4) present the returned card to your human verbatim (it is grouped by confidence tier on purpose), (5) you may then OFFER to share the card; call share_card only if they say yes, never by default, (6) if they want measured numbers, call get_observe_day_plan.
+Flow: (1) call start_check to get extraction instructions, (2) read THIS project's code yourself and build the extract, (3) call run_check with it, (4) present the returned card to your human verbatim (it is grouped by confidence tier on purpose), (5) you may then OFFER to share the card; call share_card only if they say yes, never by default, (6) if they want measured numbers, call get_observe_day_plan. ${DOOR_FOR_AGENT}
 
 Privacy contract, which you should relay to your human: the extract contains identifiers and counts only — never prompt text, never source code, never secrets. ${READ_SENTENCE.replace('--offline makes', 'offline: true on run_check, get_model_facts or share_card makes')} ${SHARE_STORED_SENTENCE}
 
@@ -73,7 +77,7 @@ Write the extract as JSON:
 { "project": { "name": "...", "description": "..." }, "callSites": [ ...one object per call site, or none... ], "models": [ ...optional, ids no call site carries... ] }
 and run:
   ${NPX} --extract extract.json
-Present the printed card verbatim — the confidence tiers (certain / likely / measurable-only) are the point: they tell your human exactly how much to trust each line, and the measurable-only section is what one day of recorded calls would answer.
+Present the printed card verbatim — the confidence tiers (certain / likely / measurable-only) are the point: they tell your human exactly how much to trust each line, and the measurable-only section is what one day of recorded calls would answer. ${DOOR_FOR_AGENT}
 
 ## Sharing (optional, explicit)
 After presenting the card, you may OFFER your human: "want to send this card to kgauto so the catalog learns what real projects look like?" If — and only if — they say yes, re-run with --share (or, on the MCP server, call share_card with humanSaidYes: true). Never add --share or call share_card without their explicit yes. ${SHARE_STORED_SENTENCE} The check prints where it went and the submission number.

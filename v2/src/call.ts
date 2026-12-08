@@ -42,6 +42,7 @@ import {
   isBrainSync,
   peekRegisteredShapeKey,
   effortSetOfRequest,
+  resolveOutcomeSource,
 } from './brain.js';
 import {
   resolveGoldenCaptureRate,
@@ -928,8 +929,19 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       // responses make useful reference outputs; empty/failed calls never
       // capture. Fire-and-forget (recordGoldenIr owns the G1 write-leg
       // discipline); honors BrainConfig.sync like the probe above.
+      //
+      // alpha.139 R1 — a call that names itself a test is never captured.
+      // The term reads the RESOLVED source (the call's own `source`, else
+      // KGAUTO_SOURCE), the same value record() writes to
+      // compile_outcomes.source, so what is skipped here and what a golden
+      // run counts as named-test are one thing. What this will now never do:
+      // a consumer who wants a fixture in its golden set can no longer get it
+      // by sampling a call that carries a `source` (`smoke`, `probe`, any
+      // value); nothing else adds cases today. Cases captured before this
+      // release are left as they are.
       if (
         goldenRate > 0 &&
+        resolveOutcomeSource(opts.source) === undefined &&
         validated.response.tokens.output > 0 &&
         shouldCaptureGolden(goldenRate)
       ) {
@@ -1181,6 +1193,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     latencyMs,
     success: false,
     errorType: lastErr?.errorCode,
+    // alpha.139 (R5/B5, migration 115) — the last failure's error text, as it was in memory
+    // (ExecuteErr.message: the provider's own message on an HTTP error); scrubbed and cut on write.
+    errorMessage: lastErr?.message,
     promptPreview: extractPromptPreview(ir),
     actualModel: lastAttempted?.model,
     retriedSameModel: retriedSameModel || undefined,

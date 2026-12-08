@@ -44,7 +44,7 @@ import type { ApiKeys, PromptIR } from './ir.js';
 import { compile } from './compile.js';
 import { execute } from './execute.js';
 import { tryGetProfile, inferProviderFromId } from './profiles.js';
-import { _internal } from './call.js';
+import { _internal, servedModelDiffers } from './call.js';
 import { resolveOutputMode } from './dialect.js';
 import { countTokens } from './tokenizer.js';
 
@@ -122,8 +122,12 @@ export function rubricFor(archetype: string): string {
 const INPUT_TRUNCATE_CHARS = 24_000;
 const OUTPUT_TRUNCATE_CHARS = 12_000;
 
-/** Render the golden IR's request for the judge (system sections + user turn). */
-export function renderIrForJudge(ir: PromptIR): string {
+/**
+ * alpha.139 (B4) — the judge's input with whether it was cut: `fullLength` is the
+ * character count before the cut at `INPUT_TRUNCATE_CHARS`. The run names a cut
+ * case in its notes.
+ */
+export function composeJudgeInput(ir: PromptIR): { text: string; cut: boolean; fullLength: number } {
   const sections = (ir.sections ?? [])
     .map((s) => s.text)
     .filter(Boolean)
@@ -136,10 +140,30 @@ export function renderIrForJudge(ir: PromptIR): string {
   ]
     .filter(Boolean)
     .join('\n\n');
-  return combined.length > INPUT_TRUNCATE_CHARS
-    ? `${combined.slice(0, INPUT_TRUNCATE_CHARS)}\n…[truncated]`
-    : combined;
+  const cut = combined.length > INPUT_TRUNCATE_CHARS;
+  return {
+    text: cut ? `${combined.slice(0, INPUT_TRUNCATE_CHARS)}\n…[truncated]` : combined,
+    cut,
+    fullLength: combined.length,
+  };
 }
+
+/** Render the golden IR's request for the judge (system sections + user turn). */
+export function renderIrForJudge(ir: PromptIR): string {
+  return composeJudgeInput(ir).text;
+}
+
+/**
+ * alpha.139 (B4) — the judge brief's version, written to every run's notes as
+ * `judge-brief: 2`. Brief 2 adds the sentence that the request's own rules
+ * outrank general style and the rubric; brief 1 is every run before it. A
+ * measured row's pool may hold runs judged under both; they are not kept apart.
+ */
+export const JUDGE_BRIEF_VERSION = 2;
+
+/** alpha.139 (B4) — the sentence brief 2 adds, placed before the rubric. */
+export const JUDGE_REQUEST_RULES_SENTENCE =
+  "Score both responses against the rules the request itself gives. Where those rules differ from general style or from the rubric, the request's rules win.";
 
 export function buildPairwiseJudgePrompt(args: {
   archetype: string;
@@ -167,6 +191,8 @@ Response B:
 <response_b>
 ${clip(args.outputB)}
 </response_b>
+
+${JUDGE_REQUEST_RULES_SENTENCE}
 
 Judge which response better satisfies the request. Rubric for ${args.archetype}: ${rubricFor(args.archetype)}.
 
@@ -381,6 +407,33 @@ export interface GoldenEvalCase {
   candidate?: { latencyMs: number; tokensIn: number; tokensOut: number; text: string };
   /** Case excluded from the denominator (incumbent replay/judge failed). */
   excludedReason?: string;
+  /**
+   * filing 2026-12-04 R1 — the class of the exclusion, the key of the run's
+   * `exclusions` count. `served-by-another-model`: the provider reported that a
+   * model other than the one asked answered one arm (`servedModelDiffers`).
+   */
+  excludedKind?: GoldenExclusionKind;
+  /** filing 2026-12-04 R1 — on a `served-by-another-model` exclusion, who answered each arm that differed. */
+  servedAs?: { incumbent?: string; candidate?: string };
+}
+
+/** filing 2026-12-04 R1 — why a case left the denominator; the key of `GoldenEvalRunResult.exclusions`. */
+export type GoldenExclusionKind =
+  | 'native-parts'
+  | 'arm-b-failed'
+  | 'served-by-another-model'
+  | 'incumbent-failed'
+  | 'tool-answering'
+  | 'judge-failed';
+
+/** filing 2026-12-04 R1 — the run's exclusions counted by kind (a kind with no case is absent). */
+export function countExclusions(cases: GoldenEvalCase[]): Partial<Record<GoldenExclusionKind, number>> {
+  const out: Partial<Record<GoldenExclusionKind, number>> = {};
+  for (const c of cases) {
+    if (!c.excludedReason || !c.excludedKind) continue;
+    out[c.excludedKind] = (out[c.excludedKind] ?? 0) + 1;
+  }
+  return out;
 }
 
 export interface GoldenEvalRunResult {
@@ -411,6 +464,28 @@ export interface GoldenEvalRunResult {
   costIncumbentUsd: number | null;
   costCandidateUsd: number | null;
   advisoryOutcomeId?: number;
+  /**
+   * filing 2026-12-04 R4 — the bar this run was judged against (share of judged
+   * cases not worse), so a sentence about the run can name the bar's own number.
+   */
+  winOrTieThreshold: number;
+  /** filing 2026-12-04 R1 — excluded cases counted by kind. */
+  exclusions: Partial<Record<GoldenExclusionKind, number>>;
+  /**
+   * alpha.139 (B1) — what the judged cases are made of. `null` when the source
+   * lookup failed (the five columns are written null and `notes` says so);
+   * absent on a strategy run that aborted before any case was judged.
+   */
+  composition?: GoldenRunComposition | null;
+  /**
+   * alpha.139 (B1) — what the run-row write did with the five columns:
+   * `written` (values, echoed back by the brain), `written-null` (the lookup
+   * failed, or a case carried a verdict outside the three words), `columns-absent` (the brain has no migration 114: the row was
+   * written without them, and `notes` says so), `unconfirmed` (the write
+   * answered ok but the brain's echo did not carry the values sent). Absent on
+   * a dry run.
+   */
+  compositionWrite?: 'written' | 'written-null' | 'columns-absent' | 'unconfirmed';
   cases: GoldenEvalCase[];
   notes: string[];
 }
@@ -421,6 +496,181 @@ interface GoldenIrRow {
   intent_archetype: string;
   ir: PromptIR;
   incumbent_model: string;
+  /** The `compile_outcomes.handle` of the captured call (alpha.139 B1: how a case's source is found). */
+  outcome_handle?: string | null;
+}
+
+/**
+ * alpha.139 (B1) — what a run is made of, written to the run row's five
+ * columns (migration 114). One definition, used by the migration's backfill,
+ * by the runner and by the report:
+ *  - a case is NAMED-TEST when the newest `compile_outcomes` row (highest id)
+ *    whose `handle` equals its golden IR's `outcome_handle` has a non-null
+ *    `source`; a case with no handle, or whose handle has no outcome row, is
+ *    real (counted apart in `nNoHandle`);
+ *  - won is `candidate-better`, tied is `tied`, lost is `current-better` or a
+ *    null verdict (a floor violation writes a null `judge_verdict`);
+ *  - `nDistinctPrompts` is the number of distinct `prompt_hash` among the
+ *    run's case rows;
+ *  - a run holding a case whose verdict is not null and none of the three
+ *    words (`inconclusive` is legal under migration 024's CHECK) is not
+ *    recorded: its five columns stay null (fix pass A; the backfill's filter
+ *    and `recordableComposition` apply the same rule).
+ * The `organic*` tallies are the real cases' (no source).
+ */
+export interface GoldenRunComposition {
+  nCases: number;
+  nNamedTest: number;
+  nDistinctPrompts: number;
+  /** Real cases whose handle was absent or matched no outcome row. */
+  nNoHandle: number;
+  organicWins: number;
+  organicTies: number;
+  organicLosses: number;
+  /**
+   * Fix pass A — cases whose verdict is not null and not one of
+   * `COMPOSITION_VERDICTS`; counted in no other field. Over 0, the run is not
+   * recorded (`recordableComposition`).
+   */
+  nOtherVerdict: number;
+}
+
+/** alpha.139 (B1, fix pass A) — the three verdict words the composition tallies (a null verdict is a loss). */
+export const COMPOSITION_VERDICTS = ['candidate-better', 'tied', 'current-better'] as const;
+
+/** One judged case as the composition reads it (the fields of its case row). */
+export interface CompositionCaseInput {
+  outcomeHandle?: string | null;
+  promptHash: string;
+  /** The case row's `judge_verdict`; null on a floor violation. */
+  verdict: string | null;
+}
+
+/**
+ * alpha.139 (B1) — the pure composition of a run's judged cases, given the
+ * newest outcome row's `source` by handle (a handle absent from the map has
+ * no outcome row). See `GoldenRunComposition` for the definition.
+ */
+export function computeRunComposition(
+  cases: CompositionCaseInput[],
+  sourceByHandle: ReadonlyMap<string, string | null>,
+): GoldenRunComposition {
+  let nNamedTest = 0;
+  let nNoHandle = 0;
+  let organicWins = 0;
+  let organicTies = 0;
+  let organicLosses = 0;
+  let nOtherVerdict = 0;
+  const prompts = new Set<string>();
+  for (const c of cases) {
+    prompts.add(c.promptHash);
+    if (c.verdict !== null && !(COMPOSITION_VERDICTS as readonly string[]).includes(c.verdict)) {
+      nOtherVerdict += 1;
+      continue;
+    }
+    const handle = c.outcomeHandle ?? null;
+    const known = handle !== null && sourceByHandle.has(handle);
+    const named = known && sourceByHandle.get(handle!) != null;
+    if (named) {
+      nNamedTest += 1;
+      continue;
+    }
+    if (!known) nNoHandle += 1;
+    if (c.verdict === 'candidate-better') organicWins += 1;
+    else if (c.verdict === 'tied') organicTies += 1;
+    else organicLosses += 1; // 'current-better' or null (a floor violation)
+  }
+  return {
+    nCases: cases.length,
+    nNamedTest,
+    nDistinctPrompts: prompts.size,
+    nNoHandle,
+    organicWins,
+    organicTies,
+    organicLosses,
+    nOtherVerdict,
+  };
+}
+
+/**
+ * alpha.139 (B1, fix pass A) — the composition a run writes, or null with the
+ * reason for `notes`. A run holding a case whose verdict is outside the three
+ * words is not recorded: its real tallies plus `nNamedTest` would not sum to
+ * `nCases`, and migration 114's backfill leaves such a run null by the same
+ * rule. The runner calls this, never `computeRunComposition` alone.
+ */
+export function recordableComposition(
+  cases: CompositionCaseInput[],
+  sourceByHandle: ReadonlyMap<string, string | null>,
+): { composition: GoldenRunComposition | null; note: string | null } {
+  const composition = computeRunComposition(cases, sourceByHandle);
+  if (composition.nOtherVerdict > 0) {
+    return {
+      composition: null,
+      note:
+        `composition not recorded: ${composition.nOtherVerdict} case(s) carry a verdict outside ` +
+        `${COMPOSITION_VERDICTS.join(' / ')} — n_named_test, n_distinct_prompts and organic_wins/ties/losses written null`,
+    };
+  }
+  return { composition, note: null };
+}
+
+/** alpha.139 (B1) — handles per lookup request: keeps the URL well under 2,000 characters. */
+export const SOURCE_LOOKUP_CHUNK = 40;
+/** PostgREST's row cap per request: a chunk that returns this many rows may be cut, so it fails the lookup. */
+const POSTGREST_ROW_CAP = 1000;
+
+/**
+ * alpha.139 (B1) — the newest `compile_outcomes.source` for each handle, read
+ * in chunks. `ok: false` when any chunk fails or may have been cut: a failed
+ * lookup never reads as 0 named-test.
+ */
+export async function lookupSourcesByHandle(args: {
+  handles: string[];
+  supabaseUrl: string;
+  serviceKey: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; sourceByHandle: Map<string, string | null> } | { ok: false; reason: string }> {
+  const fetchFn = args.fetchImpl ?? fetch;
+  const unique = [...new Set(args.handles.filter((h) => typeof h === 'string' && h.length > 0))];
+  const sourceByHandle = new Map<string, string | null>();
+  for (let i = 0; i < unique.length; i += SOURCE_LOOKUP_CHUNK) {
+    const chunk = unique.slice(i, i + SOURCE_LOOKUP_CHUNK);
+    // PostgREST in.() with double-quoted values; library handles carry no quote (stripped defensively).
+    const list = chunk.map((h) => `"${h.replace(/"/g, '')}"`).join(',');
+    const url =
+      `${args.supabaseUrl}/rest/v1/compile_outcomes` +
+      `?select=id,handle,source&handle=in.(${encodeURIComponent(list)})&order=id.desc`;
+    let rows: Array<{ id: number; handle: string; source: string | null }>;
+    try {
+      const res = await fetchFn(url, {
+        headers: { apikey: args.serviceKey, Authorization: `Bearer ${args.serviceKey}` },
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '<no body>');
+        return { ok: false, reason: `HTTP ${res.status}: ${body.slice(0, 120)}` };
+      }
+      const parsed = (await res.json()) as unknown;
+      if (!Array.isArray(parsed)) return { ok: false, reason: 'the answer was not a list' };
+      rows = parsed as typeof rows;
+    } catch (err) {
+      return { ok: false, reason: `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}` };
+    }
+    if (rows.length >= POSTGREST_ROW_CAP) {
+      return { ok: false, reason: `a chunk returned ${rows.length} rows, the row cap; the newest row of a handle may be missing` };
+    }
+    // Rows come newest first, but the newest is chosen by id here, not by order.
+    const newestId = new Map<string, number>();
+    for (const r of rows) {
+      if (!r || typeof r.handle !== 'string') continue;
+      const id = Number(r.id);
+      if (!newestId.has(r.handle) || id > newestId.get(r.handle)!) {
+        newestId.set(r.handle, id);
+        sourceByHandle.set(r.handle, r.source ?? null);
+      }
+    }
+  }
+  return { ok: true, sourceByHandle };
 }
 
 interface ReplayLeg {
@@ -459,6 +709,13 @@ interface ReplayLeg {
    * on BOTH legs so the comparison is symmetric.
    */
   contractViolation?: string;
+  /**
+   * filing 2026-12-04 R1 — the model the provider reported answering
+   * (`NormalizedResponse.servedModel`: Google's `modelVersion`, the `model`
+   * field elsewhere), verbatim. Undefined when the provider reported none or
+   * the replay failed. Compared with the id asked only by `servedModelDiffers`.
+   */
+  servedModel?: string;
 }
 
 /**
@@ -749,6 +1006,33 @@ export function withAltBlindDisciplineContract(ir: PromptIR): PromptIR {
   };
 }
 
+/**
+ * filing 2026-12-04 R1 — one sentence for the run's notes: how many cases were
+ * excluded because the provider reported another model answering, and which
+ * model answered for which id. Null when no case was. Pure, exported for tests.
+ */
+export function servedByAnotherModelSentence(
+  cases: GoldenEvalCase[],
+  incumbentModel: string,
+  candidateModel: string,
+): string | null {
+  const served = cases.filter((c) => c.excludedKind === 'served-by-another-model');
+  if (served.length === 0) return null;
+  const by = new Map<string, number>();
+  for (const c of served) {
+    if (c.servedAs?.incumbent) {
+      const k = `incumbent ${incumbentModel} answered as ${c.servedAs.incumbent}`;
+      by.set(k, (by.get(k) ?? 0) + 1);
+    }
+    if (c.servedAs?.candidate) {
+      const k = `candidate ${candidateModel} answered as ${c.servedAs.candidate}`;
+      by.set(k, (by.get(k) ?? 0) + 1);
+    }
+  }
+  const who = [...by.entries()].map(([k, n]) => `${k} on ${n}`).join(', ');
+  return `${served.length} of ${cases.length} case(s) excluded because another model answered (${who}) — not judged, in no count`;
+}
+
 /** The section id each alt arm injects under — used by both the injector and
  * the fired-check, so the two can never disagree about what to look for. */
 const ALT_SECTION_ID_BY_STRATEGY: Partial<Record<GoldenEvalStrategyId, string>> = {
@@ -766,7 +1050,8 @@ export async function runGoldenEval(
   const latencyFloorRatio = opts.latencyFloorRatio ?? 3;
   const minJudgeable = opts.minJudgeableCases ?? 10;
   const judgeModel = opts.judgeModel ?? DEFAULT_JUDGE_MODEL;
-  const notes: string[] = [];
+  // alpha.139 (B4) — every run says which judge brief it was judged under.
+  const notes: string[] = [`judge-brief: ${JUDGE_BRIEF_VERSION}`];
 
   // Release B — axis resolution + validation, before any spend.
   const axis: GoldenEvalAxis = opts.axis ?? 'model';
@@ -788,7 +1073,7 @@ export async function runGoldenEval(
   const setUrl = rest(
     `kgauto_golden_irs?app_id=eq.${encodeURIComponent(opts.appId)}` +
       `&intent_archetype=eq.${encodeURIComponent(opts.archetype)}` +
-      `&active=is.true&select=id,app_id,intent_archetype,ir,incumbent_model` +
+      `&active=is.true&select=id,app_id,intent_archetype,ir,incumbent_model,outcome_handle` +
       `&order=captured_at.desc&limit=${limit}`,
   );
   const setRes = await fetchFn(setUrl, { headers: restHeaders });
@@ -957,6 +1242,7 @@ export async function runGoldenEval(
           latencyMs,
           contractViolation: validated.errorCode,
           toolCallCount: exec.response.toolCalls?.length ?? 0,
+          servedModel: exec.response.servedModel,
           ...(gates ? { gates } : {}),
         };
       }
@@ -986,6 +1272,7 @@ export async function runGoldenEval(
         tokensOut: validated.response.tokens.output,
         latencyMs,
         toolCallCount: validated.response.toolCalls?.length ?? 0,
+        servedModel: exec.response.servedModel,
         ...(gates ? { gates } : {}),
       };
     } catch (err) {
@@ -1010,7 +1297,7 @@ export async function runGoldenEval(
   // notes could not say whether that was a 429, a 400, a timeout or an
   // unparseable answer (s75 normalization trap, in the evaluator).
   const judgeOnce = async (
-    ir: PromptIR,
+    renderedInput: string,
     outputA: string,
     outputB: string,
   ): Promise<
@@ -1031,7 +1318,7 @@ export async function runGoldenEval(
         role: 'user',
         content: buildPairwiseJudgePrompt({
           archetype: opts.archetype,
-          renderedInput: renderIrForJudge(ir),
+          renderedInput,
           outputA,
           outputB,
         }),
@@ -1096,7 +1383,7 @@ export async function runGoldenEval(
       const other = [incumbentModel, candidateModel].filter((m) => providerOf(m) !== written);
       if (other.length > 0) {
         const why = `the captured IR carries native parts written for ${written ?? 'an unknown provider'} (captured on ${row.incumbent_model}); not replayed on ${[...new Set(other)].join(', ')}, another provider`;
-        cases.push({ goldenIrId: row.id, verdict: 'inconclusive', floorViolations: [], excludedReason: why });
+        cases.push({ goldenIrId: row.id, verdict: 'inconclusive', floorViolations: [], excludedReason: why, excludedKind: 'native-parts' });
         notes.push(`case #${row.id}: ${why} — excluded`);
         continue;
       }
@@ -1134,6 +1421,7 @@ export async function runGoldenEval(
         verdict: 'inconclusive',
         floorViolations: [],
         excludedReason: why,
+        excludedKind: 'arm-b-failed',
       });
       notes.push(`case #${row.id}: ${why} — excluded`);
       continue;
@@ -1164,9 +1452,46 @@ export async function runGoldenEval(
         latencyRatio: null,
         costIncumbentUsd: null,
         costCandidateUsd: null,
+        winOrTieThreshold: threshold,
+        exclusions: countExclusions(cases),
         cases,
         notes,
       };
+    }
+
+    // filing 2026-12-04 R1 — a case another model answered is not a case. Since
+    // 2026-12-02 Google answers a request for gemini-2.5-flash with
+    // gemini-3.5-flash-lite under the old name
+    // (v2/docs/receipts/probe-gemini-2.5-flash-reroute-2026-12-02.json): judging
+    // a candidate against that answer measures the wrong model, and the daily
+    // writer would pool it with the true runs. Where the provider reports a
+    // model that differs from the id asked on EITHER arm, the case is excluded
+    // before any floor or judge: never a win, a tie, a loss or a floor
+    // violation. `undefined` (the provider reported nothing) excludes nothing.
+    // The one derivation of "differs" is the library's own function.
+    const answeredAs = (leg: ReplayLeg, asked: string): string | undefined =>
+      leg.ok && servedModelDiffers(asked, leg.servedModel) === true ? leg.servedModel : undefined;
+    const incAnsweredAs = answeredAs(inc, incumbentModel);
+    const candAnsweredAs = answeredAs(cand, candidateModel);
+    if (incAnsweredAs || candAnsweredAs) {
+      const why = [
+        incAnsweredAs ? `incumbent answered as ${incAnsweredAs}` : null,
+        candAnsweredAs ? `candidate answered as ${candAnsweredAs}` : null,
+      ]
+        .filter(Boolean)
+        .join('; ');
+      cases.push({
+        goldenIrId: row.id,
+        verdict: 'inconclusive',
+        floorViolations: [],
+        excludedReason: why,
+        excludedKind: 'served-by-another-model',
+        servedAs: {
+          ...(incAnsweredAs ? { incumbent: incAnsweredAs } : {}),
+          ...(candAnsweredAs ? { candidate: candAnsweredAs } : {}),
+        },
+      });
+      continue;
     }
 
     if (!inc.ok || inc.contractViolation) {
@@ -1181,6 +1506,7 @@ export async function runGoldenEval(
         verdict: 'inconclusive',
         floorViolations: [],
         excludedReason: why,
+        excludedKind: 'incumbent-failed',
       });
       notes.push(`case #${row.id}: ${why} — excluded`);
       continue;
@@ -1220,6 +1546,7 @@ export async function runGoldenEval(
           ? { latencyMs: cand.latencyMs, tokensIn: cand.tokensIn, tokensOut: cand.tokensOut, text: cand.text }
           : undefined,
         excludedReason: why,
+        excludedKind: 'tool-answering',
       });
       notes.push(`case #${row.id}: ${why} — excluded`);
       continue;
@@ -1255,9 +1582,16 @@ export async function runGoldenEval(
 
     // Pairwise judge, both orders. Run 1: A=incumbent, B=candidate.
     // Run 2 swaps; its verdict is un-swapped back to incumbent/candidate terms.
+    // alpha.139 (B4) — a case whose input the judge saw cut is named in the notes.
+    const judgeInput = composeJudgeInput(row.ir);
+    if (judgeInput.cut) {
+      notes.push(
+        `case #${row.id}: judge input cut at ${INPUT_TRUNCATE_CHARS} of ${judgeInput.fullLength} characters`,
+      );
+    }
     const [order1, order2] = await Promise.all([
-      judgeOnce(row.ir, inc.text, cand.text),
-      judgeOnce(row.ir, cand.text, inc.text),
+      judgeOnce(judgeInput.text, inc.text, cand.text),
+      judgeOnce(judgeInput.text, cand.text, inc.text),
     ]);
     if (!order1.ok || !order2.ok) {
       const why = [order1.ok ? null : `order1: ${order1.reason}`, order2.ok ? null : `order2: ${order2.reason}`]
@@ -1270,6 +1604,7 @@ export async function runGoldenEval(
         incumbent: incumbentLeg,
         candidate: { latencyMs: cand.latencyMs, tokensIn: cand.tokensIn, tokensOut: cand.tokensOut, text: cand.text },
         excludedReason: `judge failed — ${why}`,
+        excludedKind: 'judge-failed',
       });
       notes.push(`case #${row.id}: judge failed — excluded — ${why}`);
       continue;
@@ -1292,6 +1627,11 @@ export async function runGoldenEval(
       candidate: { latencyMs: cand.latencyMs, tokensIn: cand.tokensIn, tokensOut: cand.tokensOut, text: cand.text },
     });
   }
+
+  // filing 2026-12-04 R1 — the run says, in one sentence, how many cases another
+  // model answered and who answered (the run row's `notes` carries it).
+  const servedSentence = servedByAnotherModelSentence(cases, incumbentModel, candidateModel);
+  if (servedSentence) notes.push(servedSentence);
 
   // 4) Aggregate against the bar: not worse (win or tie) on N of M judged cases.
   const evaluable = cases.filter((c) => !c.excludedReason);
@@ -1322,6 +1662,49 @@ export async function runGoldenEval(
 
   const latencyFloorOk = latencyRatio === null || latencyRatio <= latencyFloorRatio;
   if (!latencyFloorOk) bumpFloor('latency');
+
+  // alpha.139 (B1) — what the judged cases are made of: one lookup of each
+  // case's source by its handle, then the one definition (computeRunComposition).
+  // A failed lookup writes the five columns null and says so; it never reads
+  // as 0 named-test.
+  const goldenById = new Map(goldenRows.map((g) => [g.id, g]));
+  const promptHashOf = (goldenIrId: number): string => {
+    const g = goldenById.get(goldenIrId);
+    const turn = typeof g?.ir.currentTurn?.content === 'string' ? g.ir.currentTurn.content : '';
+    return hashForGolden(turn);
+  };
+  const compositionInputs: CompositionCaseInput[] = evaluable.map((c) => ({
+    outcomeHandle: goldenById.get(c.goldenIrId)?.outcome_handle ?? null,
+    promptHash: promptHashOf(c.goldenIrId),
+    verdict: c.floorViolations.length > 0 ? null : c.verdict,
+  }));
+  const caseHandles = compositionInputs
+    .map((c) => c.outcomeHandle)
+    .filter((h): h is string => typeof h === 'string' && h.length > 0);
+  let composition: GoldenRunComposition | null;
+  const recordable = (sourceByHandle: ReadonlyMap<string, string | null>): GoldenRunComposition | null => {
+    const r = recordableComposition(compositionInputs, sourceByHandle);
+    if (r.note) notes.push(r.note);
+    return r.composition;
+  };
+  if (caseHandles.length === 0) {
+    composition = recordable(new Map());
+  } else {
+    const looked = await lookupSourcesByHandle({
+      handles: caseHandles,
+      supabaseUrl: opts.supabaseUrl,
+      serviceKey: opts.serviceKey,
+      fetchImpl: fetchFn,
+    });
+    if (looked.ok) {
+      composition = recordable(looked.sourceByHandle);
+    } else {
+      composition = null;
+      notes.push(
+        `composition not recorded: the source lookup failed (${looked.reason}) — n_named_test, n_distinct_prompts and organic_wins/ties/losses written null`,
+      );
+    }
+  }
 
   // alpha.102 — attrition guard. A verdict computed over a MINORITY of the
   // golden set is not a verdict about the surface: run #21 (2026-09-01)
@@ -1372,6 +1755,9 @@ export async function runGoldenEval(
     latencyRatio,
     costIncumbentUsd,
     costCandidateUsd,
+    winOrTieThreshold: threshold,
+    exclusions: countExclusions(cases),
+    composition,
     cases,
     notes,
   };
@@ -1383,66 +1769,110 @@ export async function runGoldenEval(
 
   // 5) Persist evidence: run row → per-case probe rows → evidence advisory.
   progress('Writing eval evidence to the brain…');
-  const runRes = await fetchFn(rest('kgauto_golden_eval_runs'), {
-    method: 'POST',
-    headers: {
-      ...restHeaders,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-    },
-    body: JSON.stringify({
-      app_id: opts.appId,
-      intent_archetype: opts.archetype,
-      // Release B (migration 048) — a run row that can't say which axis
-      // produced its verdict is a false-attribution engine.
-      axis,
-      strategy: strategyId ?? null,
-      incumbent_model: incumbentModel,
-      candidate_model: candidateModel,
-      trigger_source: opts.triggerSource ?? 'manual',
-      judge_model: judgeModel,
-      n_cases: result.nCases,
-      wins,
-      ties,
-      losses,
-      floor_violations: result.floorViolations,
-      floor_detail: floorDetail,
-      win_or_tie_ratio: winOrTieRatio,
-      latency_ratio: latencyRatio,
-      // alpha.67 (migration 041) — persist the cost basis the verdict was
-      // computed against. The Stage-2 materiality gate needs the ABSOLUTE
-      // projected saving, and the reconcile path rebuilds its plan from this
-      // row alone; an unpersisted in-memory number is invisible to it.
-      cost_incumbent_usd: costIncumbentUsd,
-      cost_candidate_usd: costCandidateUsd,
-      verdict,
-      win_or_tie_threshold: threshold,
-      notes: notes.join(' | ') || null,
-    }),
-  });
+  // alpha.139 (B1, migration 114) — the run's composition, null when not recorded.
+  const compositionColumns = {
+    n_named_test: composition?.nNamedTest ?? null,
+    n_distinct_prompts: composition?.nDistinctPrompts ?? null,
+    organic_wins: composition?.organicWins ?? null,
+    organic_ties: composition?.organicTies ?? null,
+    organic_losses: composition?.organicLosses ?? null,
+  };
+  const runRowBody = {
+    app_id: opts.appId,
+    intent_archetype: opts.archetype,
+    // Release B (migration 048) — a run row that can't say which axis
+    // produced its verdict is a false-attribution engine.
+    axis,
+    strategy: strategyId ?? null,
+    incumbent_model: incumbentModel,
+    candidate_model: candidateModel,
+    trigger_source: opts.triggerSource ?? 'manual',
+    judge_model: judgeModel,
+    n_cases: result.nCases,
+    wins,
+    ties,
+    losses,
+    floor_violations: result.floorViolations,
+    floor_detail: floorDetail,
+    win_or_tie_ratio: winOrTieRatio,
+    latency_ratio: latencyRatio,
+    // alpha.67 (migration 041) — persist the cost basis the verdict was
+    // computed against. The Stage-2 materiality gate needs the ABSOLUTE
+    // projected saving, and the reconcile path rebuilds its plan from this
+    // row alone; an unpersisted in-memory number is invisible to it.
+    cost_incumbent_usd: costIncumbentUsd,
+    cost_candidate_usd: costCandidateUsd,
+    verdict,
+    win_or_tie_threshold: threshold,
+  };
+  const postRunRow = (body: Record<string, unknown>) =>
+    fetchFn(rest('kgauto_golden_eval_runs'), {
+      method: 'POST',
+      headers: {
+        ...restHeaders,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify({ ...body, notes: notes.join(' | ') || null }),
+    });
+  let runRes = await postRunRow({ ...runRowBody, ...compositionColumns });
   if (!runRes.ok) {
-    throw new Error(
-      `golden-eval: run-row write failed (${runRes.status}): ${await runRes
-        .text()
-        .catch(() => '<no body>')}`,
-    );
+    const failText = await runRes.text().catch(() => '<no body>');
+    // alpha.139 (B1) — a brain without migration 114 rejects the five columns by
+    // name. The run row is still written, without them, and says so: the run's
+    // record is never lost to a column the brain does not have yet.
+    if (
+      runRes.status === 400 &&
+      /n_named_test|n_distinct_prompts|organic_(wins|ties|losses)/.test(failText)
+    ) {
+      notes.push(
+        'composition columns absent on the brain (migration 114 not applied): the run row was written without n_named_test, n_distinct_prompts, organic_wins/ties/losses',
+      );
+      result.compositionWrite = 'columns-absent';
+      runRes = await postRunRow(runRowBody);
+      if (!runRes.ok) {
+        throw new Error(
+          `golden-eval: run-row write failed (${runRes.status}): ${await runRes
+            .text()
+            .catch(() => '<no body>')}`,
+        );
+      }
+    } else {
+      throw new Error(`golden-eval: run-row write failed (${runRes.status}): ${failText}`);
+    }
   }
-  const runRows = (await runRes.json()) as Array<{ id: number }>;
+  const runRows = (await runRes.json()) as Array<Record<string, unknown> & { id: number }>;
   result.runId = runRows[0]?.id;
+  if (result.compositionWrite === undefined) {
+    // Did-something is read from the brain's echo of the row, not assumed.
+    const echoed = runRows[0];
+    const echoedAll =
+      echoed !== undefined &&
+      (Object.keys(compositionColumns) as Array<keyof typeof compositionColumns>).every(
+        (k) => k in echoed && (echoed[k] ?? null) === compositionColumns[k],
+      );
+    if (composition === null) {
+      result.compositionWrite = 'written-null';
+    } else if (echoedAll) {
+      result.compositionWrite = 'written';
+    } else {
+      result.compositionWrite = 'unconfirmed';
+      notes.push(
+        'composition not confirmed: the brain did not echo n_named_test, n_distinct_prompts and organic_wins/ties/losses as sent',
+      );
+    }
+  }
 
   const caseRows = cases
     .filter((c) => !c.excludedReason)
     .map((c) => {
-      const row = goldenRows.find((g) => g.id === c.goldenIrId);
-      const turn =
-        typeof row?.ir.currentTurn?.content === 'string' ? row.ir.currentTurn.content : '';
       return {
         app_id: opts.appId,
         intent_archetype: opts.archetype,
         family: tryGetProfile(candidateModel)?.family ?? 'unknown',
         candidate_model: candidateModel,
         current_model: incumbentModel,
-        prompt_hash: hashForGolden(turn),
+        prompt_hash: promptHashOf(c.goldenIrId),
         current_response: c.incumbent?.text.slice(0, 500) ?? null,
         candidate_response: c.candidate?.text.slice(0, 500) ?? null,
         judge_verdict: c.floorViolations.length > 0 ? null : c.verdict,

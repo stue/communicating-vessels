@@ -80,7 +80,11 @@
  * verdict (tt-intel + IC convergent finding, 2026-07-06). On the
  * `compile_outcome_quality` segment the factory resolves non-numeric
  * `outcome_id` values to their BIGINT row ids via
- * `compile_outcomes?handle=eq.<v>` (latest row wins) before forwarding.
+ * `compile_outcomes?handle=eq.<v>` before forwarding: the latest row with
+ * `success = true` wins, and the latest row of any kind when the handle has
+ * no success row (2026-12-06, playbacksam: a walked attempt's failure row is
+ * written under the call's handle AFTER the success row, so "latest row
+ * wins" put a person's verdict on the failed attempt).
  * Numeric ids pass through untouched; an unresolvable handle returns
  * `404 handle_not_found` so the library's route-404 observability names the
  * failure instead of the brain's opaque FK error.
@@ -193,7 +197,7 @@ export function createBrainForwardRoutes(
     const list = handles.map((h) => `"${h.replace(/"/g, '')}"`).join(',');
     const url =
       `${brainUrl}/rest/v1/compile_outcomes` +
-      `?select=id,handle&handle=in.(${encodeURIComponent(list)})&order=id.desc`;
+      `?select=id,handle,success&handle=in.(${encodeURIComponent(list)})&order=id.desc`;
 
     let idByHandle: Map<string, number>;
     try {
@@ -209,12 +213,25 @@ export function createBrainForwardRoutes(
           detail: text,
         });
       }
-      const found = (await res.json()) as Array<{ id: number; handle: string }>;
+      const found = (await res.json()) as Array<{
+        id: number;
+        handle: string;
+        success?: boolean | null;
+      }>;
       idByHandle = new Map();
-      // id.desc ordering → first occurrence per handle is the latest row.
+      // id.desc ordering → first occurrence per handle is the latest row; the
+      // latest SUCCESS row, when there is one, takes it over. A verdict is a
+      // judgment of the answer the person saw, which is the success row; a
+      // failed attempt recorded under the same handle never carries it.
+      const latest = new Map<string, number>();
+      const latestSuccess = new Map<string, number>();
       for (const r of found) {
-        if (!idByHandle.has(r.handle)) idByHandle.set(r.handle, r.id);
+        if (!latest.has(r.handle)) latest.set(r.handle, r.id);
+        if (r.success === true && !latestSuccess.has(r.handle)) {
+          latestSuccess.set(r.handle, r.id);
+        }
       }
+      for (const [h, id] of latest) idByHandle.set(h, latestSuccess.get(h) ?? id);
     } catch (err) {
       return jsonResponse(502, {
         error: 'handle-resolution-failed',

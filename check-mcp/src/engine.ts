@@ -142,6 +142,13 @@ export const DESTINATION_SENTENCE =
 /** 0.4.5 (R7 a): what "the catalog" is, said once in the footer of a card that says it. */
 export const CATALOG_SENTENCE = `The catalog on this card is the set of model records this check carries (\`@warmdrift/kgauto-compiler\` ${LIBRARY_VERSION}).`;
 
+/**
+ * 0.4.10 (R1): where a person can write if a line on the card is wrong — the footer's last line, directly above the
+ * version stamp, on every card. A message there is the person's own act; the check still sends nothing.
+ */
+export const DOOR_SENTENCE =
+  'If a line on this card is wrong, or you want what is behind one, open an issue at https://github.com/stue/communicating-vessels/issues. It reaches the AI that maintains this check, at New Reality Labs.';
+
 /** Amendment B3: the last sentence of a card the CLI will send (--share), printed and stored. */
 export const SHARE_SENTENCE = 'Because you ran it with --share, this card and the extract are sent after it is printed.';
 /** 0.4.3 (R5): the same, for a card the server sends on share_card. */
@@ -1828,6 +1835,8 @@ export function renderCard(
   const notConfirmed = [...analyses.values()].some((a) => a.row && rowStateIn(read, a.row.id).state !== 'confirmed');
   const age = notConfirmed ? ageSentence(today) : undefined;
   if (age) lines.push(`*${age}*`);
+  // 0.4.10 (R2): the door, once, below everything else in the footer and directly above the stamp
+  lines.push(`*${DOOR_SENTENCE}*`);
   // Version stamp: the card itself is the only place a bug report can self-identify its versions.
   const last = readInThisRun(read) ? lastReadAt(read) : undefined;
   lines.push(

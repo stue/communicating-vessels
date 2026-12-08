@@ -140,6 +140,19 @@ gate(
 
 const start = await rpc('tools/call', { name: 'start_check', arguments: {} });
 gate('G3 start_check teaches extraction + privacy', /identifiers and counts ONLY/i.test(start?.content?.[0]?.text ?? ''), '', found(start?.content?.[0]?.text));
+// 0.4.10 (R4): the agent is told once, in the server's instructions and in start_check's, to show the door line and not write there
+gate(
+  'G3b the instructions and start_check each say once: show the door line, do not write there yourself (0.4.10, R4)',
+  (init?.instructions ?? '').split('Do not write there yourself.').length === 2 && (start?.content?.[0]?.text ?? '').split('Do not write there yourself.').length === 2,
+  '',
+  found(init?.instructions),
+);
+// 0.4.10 (R2): the door line, once, directly above the stamp, which is the card's last line
+const { DOOR_SENTENCE } = await import(join(here, '../dist/index.js'));
+const doorAboveStamp = (text) => {
+  const l = String(text ?? '').trimEnd().split('\n');
+  return (l.at(-1) ?? '').startsWith('<sub>@warmdrift/kgauto-check ') && l.at(-2) === `*${DOOR_SENTENCE}*` && l.filter((x) => x === `*${DOOR_SENTENCE}*`).length === 1;
+};
 
 const run = await rpc('tools/call', {
   name: 'run_check',
@@ -166,6 +179,7 @@ const card = run?.content?.[0]?.text ?? '';
 gate('G4 run_check returns a card', card.startsWith('# Communicating Vessels — the check: smoke-app'), '', found(card));
 const readLine = /It read (\d+) of (\d+) provider pages in this run — the same \2 public pages whatever your project holds\. Nothing about your project was sent anywhere/.exec(card);
 gate('G4b card says what this run read and that nothing about the project was sent (R2)', !!readLine, readLine ? `${readLine[1]} of ${readLine[2]} pages read` : 'no read sentence');
+gate('G4e the door line is the line above the stamp, once (0.4.10, R2)', doorAboveStamp(card), '', found(card.trimEnd().split('\n').at(-2)));
 // 0.4.6 (R4): how the live read went, as a line — never a gate, never red for a page that did not answer
 {
   const { readPagesFromNetwork } = await import(join(here, '../dist/index.js'));
@@ -204,7 +218,8 @@ const off = await rpc('tools/call', {
   name: 'run_check',
   arguments: { extract: { project: { name: 'x' }, callSites: [], models: [{ model: 'gpt-4o', where: 'src/models.ts:3' }] }, offline: true },
 });
-gate('G5c run_check with offline: true reads no page and says so (R1)', /made no network request \(the offline input\)/.test(off?.content?.[0]?.text ?? ''), '', found(off?.content?.[0]?.text?.split('\n').at(-2)));
+gate('G5c run_check with offline: true reads no page and says so (R1)', /made no network request \(the offline input\)/.test(off?.content?.[0]?.text ?? ''), '', found(off?.content?.[0]?.text?.split('\n').at(-3)));
+gate('G5e run_check with offline: true carries the door line above the stamp, once (0.4.10, R2)', doorAboveStamp(off?.content?.[0]?.text), '', found(off?.content?.[0]?.text?.split('\n').at(-2)));
 const empty = await rpc('tools/call', {
   name: 'run_check',
   arguments: { extract: { project: { name: 'x' }, callSites: [], models: [{ model: 'gpt-4o', where: 'src/models.ts:3' }] } },
@@ -239,6 +254,7 @@ gate(
   `${posts.length} POST(s); body keys ${Object.keys(body).sort().join(', ')} + project name ${body.extract?.project?.name}`,
 );
 gate('G9c share_card returns the stored card, then the confirmation naming the listener', sharedText.startsWith(body.card ?? '\u0000') && sharedText.includes(`[share_card] Sent to ${endpoint} (submission 7).`), '', found(sharedText.split('\n').at(-1)));
+gate('G9d the stored card carries the door line above the stamp, once (0.4.10, R2)', doorAboveStamp(body.card), '', found(String(body.card ?? '').split('\n').at(-2)));
 
 // ── G8: one-shot mode (the zero-install agent path) ────────────────────
 const { execFileSync } = await import('node:child_process');
