@@ -45,6 +45,8 @@ describe('B1 — the listed line says what the model is', () => {
     }
     // 0.4.5: Google's page read 2026-11-20T05:02:18Z lists two more (`gemini-4-neon`, `models/genie-4`; until 0.4.5: 20)
     // 0.4.9: the page read 2026-12-03: `gemini-4-live` and `gemini-4-live-translate` added, `gemini-4-argon` no longer listed (it routes): 23
-    expect(by).toEqual({ 'current models': 23, 'preview models': 9, 'preview agents': 3 });
+    // 0.4.11: the page read 2026-12-11: `gemini-transcribe-live-1`, `gemini-transcribe-1` and `gemini-nano-banana-3` added (26);
+    // `lyria-realtime-exp` no longer listed among the preview models (its callout gives its shutdown date: deprecated; 8)
+    expect(by).toEqual({ 'current models': 26, 'preview models': 8, 'preview agents': 3 });
   });
 });

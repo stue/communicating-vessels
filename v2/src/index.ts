@@ -329,6 +329,8 @@ export type {
   CallOptions,
   CallResult,
   CallAttempt,
+  // alpha.140 — one entry of compile_outcomes.walked_attempts (RecordInput.walkedAttempts)
+  WalkedAttempt,
   // full-IR inline shadow-probe (s51 Phase 1)
   ShadowProbeConfig,
   NormalizedResponse,

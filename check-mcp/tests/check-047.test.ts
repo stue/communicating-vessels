@@ -30,8 +30,8 @@ const DRIFT = join(PKG, 'scripts/ledger-drift.mjs');
 const ROOT = mkdtempSync(join(tmpdir(), 'check-047-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
-/** The day of the release's read (the record's pages were read 2026-12-03T09:06Z). */
-const TODAY = '2026-12-03'; // 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+/** The day of the release's read (the record's pages were read 2026-12-11T07:08Z). */
+const TODAY = '2026-12-11'; // 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const one = (model: string, platform: string = 'provider-api'): Extract =>
   ExtractSchema.parse({ project: { name: 't' }, callSites: [], models: [{ model, where: 'src/x.py:1', platform, context: 'runs' }] });
@@ -93,14 +93,15 @@ describe('R1 — `pageWord` is the page’s word or it is absent; our words are 
     expect(check.pageWordMisses([{ id: 'm', provider: 'p', url: 'https://a', pageWord: 'is deprecated', pageWordUrl: 'https://b' }], text)).toHaveLength(1);
   });
 
-  it('the bundled ledger: no pageWord carries our joins, our descriptions or a link’s dangling end; 122 rows carry ourWord', () => {
+  it('the bundled ledger: no pageWord carries our joins, our descriptions or a link’s dangling end; 121 rows carry ourWord', () => {
     const ours = /^(Upcoming deprecations: |Past deprecations: |listed under |shutdown date |release notes |Deprecated model \()/;
     expect(LEDGER.filter((r) => r.pageWord !== undefined && (ours.test(r.pageWord) || r.pageWord.includes(']('))).map((r) => `${r.id}: ${r.pageWord}`)).toEqual([]);
     // 0.4.9: the read of 2026-12-03 — the four image rows of Dec 1, 2026 moved to the past table (no join), `gpt-realtime-2` and
     // `gpt-live-1` joined the upcoming one (until 0.4.9: 124)
-    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(122);
-    // the four whose word is on their second page say so
-    expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-embedding-2-preview']);
+    // 0.4.11: the read of 2026-12-11 — `gemini-omni-1.1-flash` takes its word from the release notes' sentence (no ourWord; until 0.4.11: 122)
+    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(121);
+    // the five whose word is on their second page say so (0.4.11: `gemini-omni-1.1-flash` added; until 0.4.11: four)
+    expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-embedding-2-preview', 'gemini-omni-1.1-flash']);
   });
 
   it('the made-up set’s ledger, as the generator writes it: every pageWord on its page by wordOn, the joins moved to ourWord, the table a record field', () => {
@@ -141,7 +142,7 @@ const R2: [string, string, string][] = [
   [
     'gemini-3.1-flash-image',
     'Deprecation announcement: The `gemini-3.1-flash-image` model is deprecated (no shutdown date announced).',
-    'Model: `gemini-3.1-flash-image` | Release date: May 28, 2026 | Shutdown date: No shutdown date announced | Recommended replacement: `gemini-nano-banana-2.1`',
+    'Model: `gemini-3.1-flash-image` | Release date: May 28, 2026 | Shutdown date: No shutdown date announced | Recommended replacement: `gemini-nano-banana-3`', // 0.4.11: the page read 2026-12-11 (until 0.4.11: `gemini-nano-banana-2.1`)
   ],
   [
     'gemini-3.7-flash',
@@ -158,20 +159,27 @@ const R2: [string, string, string][] = [
     'Gemini Embedding 2 Preview deprecation: `gemini-embedding-2-preview` is deprecated.',
     'Model: `gemini-embedding-2-preview` | Release date: March 10, 2026 | Shutdown date: November 6, 2026 | Recommended replacement: `gemini-embedding-2`',
   ],
+  // 0.4.11: the pages read 2026-12-11 — the release notes now call `gemini-omni-1.1-flash` deprecated, and its row moved under
+  // "### Deprecated models" (until 0.4.11 its word was the routing cell's, `wordBy: 'ours'`, and it was not in this list)
+  [
+    'gemini-omni-1.1-flash',
+    'Gemini Omni 1.1 Flash deprecation: `gemini-omni-1.1-flash` is deprecated and is no longer available to select in Google AI Studio.',
+    'Model: `gemini-omni-1.1-flash` | Release date: August 27, 2026 | Shutdown date: December 10, 2026 | Recommended replacement: `gemini-omni-1.2-flash`',
+  ],
 ];
 describe('R2 — a row whose word is its second page’s quotes that page’s sentence, named with its read day; the row follows by its columns', () => {
   for (const [id, sentence, columns] of R2) {
     it(id, () => {
       const f = lineOf(id);
       expect(f.title).toContain('is deprecated');
-      const s = `Google's release notes page (read in this run, 2026-12-03 13:02 UTC): “${sentence}”`;
+      const s = `Google's release notes page (read in this run, 2026-12-11 07:08 UTC): “${sentence}”`;
       const c = `Its row on Google's Gemini deprecations page, by the table's columns: “${columns}`;
       expect(f.detail.startsWith(s), f.detail).toBe(true);
       expect(f.detail.indexOf(c)).toBeGreaterThan(f.detail.indexOf(s));
       expect(f.detail).not.toContain("The page's line:");
       expect(f.basis).toContain(CHANGELOG);
       // offline: the page named with the day this version read it
-      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-03): “${sentence}”`)).toBe(true);
+      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-11): “${sentence}”`)).toBe(true);
     });
   }
 
@@ -374,7 +382,8 @@ describe('R4 — the note is quoted for a fine-tune of a base on the rows its ow
 
   it('made-up pages: a moved sentence about existing fine-tuned models is a moved definition in the drift check', () => {
     const g = gen(MIN);
-    const dir = pagesWith({ file: 'openai-deprecations.md', from: 'until OpenAI retires its underlying base model.', to: 'until OpenAI shuts down its underlying base model.' });
+    // 0.4.11 (R6): the made-up page moved with the sentence (until 0.4.11: 'until OpenAI retires its underlying base model.')
+    const dir = pagesWith({ file: 'openai-deprecations.md', from: 'until its base model shuts down.', to: 'until its base model is retired.' });
     const d = spawnSync(process.execPath, [DRIFT, '--pages', dir, '--ledger', g.file], { encoding: 'utf8' });
     expect(d.status).toBe(1);
     expect(d.stdout).toContain('MOVED definition openai "existing fine-tuned models"');
@@ -481,7 +490,7 @@ describe('R6 — `--model-facts` prints a word as the provider’s only when it 
       }
     }
     expect(missing).toEqual([]);
-    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-03 13:02 UTC): ${DEP}`);
+    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-11 07:08 UTC): ${DEP}`);
   });
 });
 

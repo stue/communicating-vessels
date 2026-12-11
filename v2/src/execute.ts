@@ -29,6 +29,7 @@ import {
   streamAnthropic,
   streamOpenAILike,
   streamGoogle,
+  googleUsageTokens,
 } from './streaming.js';
 import { anthropicBetaFor, mergeThinkingOverride, readInputTransformations } from './request-shapes.js';
 
@@ -87,7 +88,12 @@ export interface ExecuteErr {
    * PB's 2026-05-18 `chain-walk-on-structured-output-parse-failed` ask 4
    * (tokens_in=0 on a 72s parse-fail made diagnosis ambiguous).
    */
-  tokens?: { input: number; output: number };
+  tokens?: { input: number; output: number; thinking?: number };
+  /**
+   * alpha.140 — true when no request left the process: the provider's key is missing, so the
+   * executor returned before any fetch. `call()` writes such an attempt with `reached: false`.
+   */
+  notSent?: true;
 }
 
 export type ExecuteResult = ExecuteOk | ExecuteErr;
@@ -311,6 +317,7 @@ function normalizeGoogle(raw: unknown): NormalizedResponse {
       candidatesTokenCount?: number;
       totalTokenCount?: number;
       cachedContentTokenCount?: number;
+      thoughtsTokenCount?: number;
     };
   };
 
@@ -329,13 +336,7 @@ function normalizeGoogle(raw: unknown): NormalizedResponse {
       args: p.functionCall!.args ?? {},
     }));
 
-  const u = r.usageMetadata ?? {};
-  const tokens: NormalizedTokens = {
-    input: u.promptTokenCount ?? 0,
-    output: u.candidatesTokenCount ?? 0,
-    total: u.totalTokenCount ?? (u.promptTokenCount ?? 0) + (u.candidatesTokenCount ?? 0),
-    cached: u.cachedContentTokenCount,
-  };
+  const tokens = googleUsageTokens(r.usageMetadata ?? {});
 
   // alpha.105 — Google reports the served model as `modelVersion`.
   const servedModel = typeof r.modelVersion === 'string' ? r.modelVersion : undefined;
@@ -711,8 +712,9 @@ function extractErrorMessage(body: unknown): string | undefined {
   return undefined;
 }
 
+/** The missing-key failure, returned before any fetch: nothing was sent (alpha.140, `notSent`). */
 function terminalError(status: number, code: string, message: string): ExecuteErr {
-  return { ok: false, status, errorType: 'terminal', errorCode: code, message, raw: null };
+  return { ok: false, status, errorType: 'terminal', errorCode: code, message, raw: null, notSent: true };
 }
 
 function retryableError(status: number, code: string, message: string, raw: unknown): ExecuteErr {

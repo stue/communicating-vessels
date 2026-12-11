@@ -34,7 +34,13 @@ export declare function googleCallouts(dep: string): { h2: string | null; h3: st
 export declare function noticeHolds(notice: string, row: { routesTo?: string; dateText?: string }): boolean;
 /** 0.4.9 (R2): a notice the generator keeps — its row's target and its date, or its target and no date. */
 export declare function noticeKept(notice: string, row: { routesTo?: string; dateText?: string }): boolean;
-export declare function googleNotices(dep: string): { notices: { id: string; section: string; notice: string }[]; stops: string[]; notes: string[] };
+/** 0.4.11 (R2): a Google replacement cell's route — `{ to }`, `{}` (no route word, or only negated), or `{ odd }` (the generator stops). */
+export declare function googleRoute(cell: string, id: string): { to?: string; odd?: string };
+/** 0.4.11 (R3): a callout's sentences, and whether one of them gives the row's id with its date cell (a date). */
+export declare function calloutSentences(text: string): string[];
+export declare function noticeDates(notice: string, row: { id: string; dateText?: string }): boolean;
+/** 0.4.11 (R3): `dated` marks the notice of a row with no route, which gives its shutdown date with its id in one sentence. */
+export declare function googleNotices(dep: string): { notices: { id: string; section: string; notice: string; dated?: true }[]; stops: string[]; notes: string[] };
 
 /** 0.4.6 (R6): the generator's table parsers, exported. */
 export declare function anthropicStatusRows(text: string): { id: string; state: string; dep: string; ret: string; line: string }[];

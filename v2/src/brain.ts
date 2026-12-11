@@ -15,6 +15,7 @@ import type {
   OutcomeSource,
   RecordInput,
   RecordOutcomeInput,
+  WalkedAttempt,
 } from './ir.js';
 import { computeShape, estimateInputTokens } from './passes.js';
 import { LIBRARY_VERSION } from './version.js';
@@ -1061,6 +1062,26 @@ export async function record(input: RecordInput): Promise<void> {
     return;
   }
 
+  // alpha.140 (R5) — a handle the registry does not hold makes no request. The row would carry no
+  // app_id, intent_archetype, shape_key or learning_key (buildPayload reads all four from the
+  // registry entry), and all four are NOT NULL at the table: the brain refuses it, and before this
+  // release the refusal went to the dead-letter queue and was replayed three times, pushing a real
+  // row out of a full queue. Such a row could never land, so nothing that lands is lost. Said once,
+  // through onError; nothing is queued. Cases: a handle never compiled in this process (an
+  // `onFailedAttempt` hook's own, a typo), recorded twice (single-use), or evicted from a full
+  // registry (10,000 entries).
+  if (!reg) {
+    (activeConfig.onError ?? defaultOnError)(
+      new Error(
+        `kgauto record(): handle "${input.handle}" is not one this process compiled and has not recorded yet ` +
+          `(never compiled here, already recorded, or evicted from the registry), so the row would carry no ` +
+          `app_id, intent_archetype, shape_key or learning_key and the brain would refuse it for want of those ` +
+          `four columns. Nothing was sent. Record with the handle of a compile() or call() made in this process.`,
+      ),
+    );
+    return;
+  }
+
   const payload = buildPayload(input, reg);
   const config = activeConfig;
   const fetchFn = brainWriteFetch(config);
@@ -1355,6 +1376,15 @@ export interface OutcomePayload {
    * discipline_contract gate block; 0 when the gate didn't fire.
    */
   discipline_gate_tokens?: number;
+  // ── alpha.140: walked attempts and Gemini thinking tokens (migration 120) ──
+  /**
+   * The attempts the call walked, one entry per non-success attempt in order. `call()` writes it
+   * on every row (`[]` when no attempt failed); key OMITTED when the input carries none (a
+   * consumer's own record()), so the column stays null. A pre-120 brain refuses the key.
+   */
+  walked_attempts?: WalkedAttemptOnWire[];
+  /** The thinking tokens inside `tokens_out` (Google's `thoughtsTokenCount`); key OMITTED when unknown. */
+  thinking_tokens?: number;
 }
 
 /**
@@ -1545,8 +1575,74 @@ function buildPayload(input: RecordInput, reg: CompileRecord | undefined): Outco
     trace_id: reg?.traceId,
     fanout_role: reg?.fanoutRole,
     discipline_gate_tokens: reg?.disciplineGateTokens,
+    // alpha.140 (R3, migration 120) — undefined → the key is absent (the column stays null: not
+    // written by call()); `[]` is written as `[]`.
+    walked_attempts: input.walkedAttempts === undefined ? undefined : input.walkedAttempts.map(walkedAttemptRow),
+    // alpha.140 (R8) — only where the wire reported thinking tokens.
+    thinking_tokens: typeof input.thinkingTokens === 'number' ? input.thinkingTokens : undefined,
   };
 }
+
+/**
+ * alpha.140 (R2) — one walked attempt as it is written: only the fields of `WalkedAttempt`, in
+ * that order, so a consumer's own entries (R3) cannot carry anything else (a `truncatedText`, an
+ * attempt's model output, never leaves); `error_message` through `scrubErrorMessage` here as well
+ * as at `call()` (the scrub of a scrubbed text is the same text), and absent when nothing is left.
+ */
+/** An entry as written: `status` and `reached` are left out when a consumer's entry gives them in another type. */
+type WalkedAttemptOnWire = Omit<WalkedAttempt, 'status' | 'reached'> & { status?: WalkedAttempt['status']; reached?: boolean };
+
+function walkedAttemptRow(a: WalkedAttempt): WalkedAttemptOnWire {
+  const errorCode = typeof a.error_code === 'string' ? a.error_code : undefined;
+  // Built in the type's order; JSON.stringify drops the undefined keys. alpha.140 (Amendment B 3) —
+  // an entry holds only what the view (migration 120) can cast: a value of another type is left out of
+  // the entry, and the entry is kept. (was: `status`, `reached` and the three counts written as given,
+  // `reached` as `=== true`, until fix pass B.)
+  return {
+    model: a.model,
+    provider: typeof a.provider === 'string' ? a.provider : undefined,
+    status: a.status === 'retryable' || a.status === 'terminal' ? a.status : undefined,
+    error_code: errorCode,
+    // alpha.140 (Amendment B 1) — never a character of the model's answer: where the failure is the
+    // library's own reading of an answer, the entry carries the library's fixed sentence, not the message.
+    error_message:
+      errorCode !== undefined && Object.prototype.hasOwnProperty.call(ANSWER_READING_MESSAGES, errorCode)
+        ? ANSWER_READING_MESSAGES[errorCode]
+        : scrubErrorMessage(a.error_message),
+    reached: typeof a.reached === 'boolean' ? a.reached : undefined,
+    fallback_class: a.fallback_class ?? undefined,
+    quota_id: typeof a.quota_id === 'string' ? a.quota_id : undefined,
+    same_model_retry: typeof a.same_model_retry === 'boolean' ? a.same_model_retry : undefined,
+    thinking_stripped_retry: castableCount(a.thinking_stripped_retry),
+    tokens_in: castableCount(a.tokens_in),
+    tokens_out: castableCount(a.tokens_out),
+  };
+}
+
+/** The largest value Postgres's `int` holds; the view casts each count with `::int`. */
+const PG_INT_MAX = 2147483647;
+
+/**
+ * A count the view casts to `int`: a whole number from 0 to 2147483647; anything else is left out
+ * (Amendment C 1: `1e21` and `2147483648` are whole numbers `::int` refuses, and one such entry would
+ * fail every select of the view). (was: a whole number, not negative, with no upper bound, until fix pass C.)
+ */
+function castableCount(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= PG_INT_MAX ? v : undefined;
+}
+
+/**
+ * alpha.140 (Amendment B 1) — the error codes `call()` raises from its own reading of a model's answer
+ * whose message can hold characters of that answer, each with the fixed sentence an entry of
+ * `walked_attempts` carries in its place. `structured_output_parse_failed`: the message is the JSON
+ * parser's (src/call.ts, validateStructuredContract), which quotes the start of the answer. The two
+ * cap codes (`max_tokens_on_text_output`, `max_tokens_on_structured_output`) are not here: their
+ * messages are the library's sentence with the provider's finish reason and a character count. The
+ * failure row's own `error_message` column is not touched by this (it is as alpha.139 left it).
+ */
+export const ANSWER_READING_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
+  structured_output_parse_failed: "structured output did not parse (the parser's message is not kept: it quotes the answer)",
+});
 
 /**
  * alpha.129 — the meaning of `tokens.input` per wire normalizer (execute.ts):

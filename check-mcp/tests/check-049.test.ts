@@ -160,7 +160,8 @@ describe('R5 — the three notices of the page read 2026-12-03, whole; the row p
     expect(row('gemini-2.5-pro').notice).toBe(PRO_NOTICE);
     expect(row('gemini-2.5-flash').notice).toContain('`gemini-2.5-flash-lite` is not deprecated and remains available through the API until further notice.');
     expect(row('gemini-4-argon').notice).toContain('Effective December 15, 2026, it will no longer be available to select in Google AI Studio.');
-    expect(LEDGER.filter((r) => r.notice !== undefined)).toHaveLength(3);
+    // 0.4.11 (R3): and a fourth, the notice of `lyria-realtime-exp`, a row with no route (until 0.4.11: 3)
+    expect(LEDGER.filter((r) => r.notice !== undefined)).toHaveLength(4);
   });
 
   it('gemini-2.5-flash: the notice in the present tense, then the row with its own date, nothing reconciled', () => {

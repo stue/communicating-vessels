@@ -2584,6 +2584,21 @@ const PROFILES_RAW: ModelProfile[] = [
         claim:
           'Measured 2026-09-03: thinking on, max_tokens 1024, 1.5K-token classify prompt → finish=stop 3/3 (completion 456–641). At 512 the same prompt broke 1/3; at 300, 3/3.',
       },
+      {
+        // The brain's measurement of 2026-08-28 (the alpha.96 correction of parallelToolCalls above), carried
+        // into the bundle with its fields as the brain's row holds them (filing 2026-12-09, R7a): until then the
+        // brain held this limit and not the thinking cliff, and the bundle the cliff and not this limit.
+        metric: 'tool_count',
+        testedAt: 6,
+        demanded: 3,
+        served: [3, 3, 3],
+        outcome: 'held',
+        trials: 3,
+        lastProbed: '2026-08-28',
+        route: 'direct',
+        // our record (moved out of claim, 2026-12): with no kgauto in the path; Corrects a greenfield parallelToolCalls:false that was never re-checked.
+        claim: 'Measured 2026-08-28 direct to api.deepseek.com: 6 tools offered, 3 of 3 demanded served in parallel, 3/3 trials.',
+      },
     ],
     // Verified against the live DeepSeek pricing page 2026-06-22: the 75%-off
     // launch "promo" ($0.435/$0.87) did NOT revert on 2026-05-31 — it became the
@@ -3195,8 +3210,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // function tool on Chat Completions with reasoning_effort 'none', tested 2026-11-29.)
     weaknesses: ['pricing_cliff_at_272k'],
     // our record (moved out of notes, 2026-12): ; 0 brain rows
+    // our record (moved out of notes, 2026-12): (was: Responses-API-only per the page, so maxTools 0, until this release)
     notes:
-      'GPT-6.1 Terra (doc-read 2026-11-11). "A fast, efficient model for visual reasoning, precise computer use, and clear, natural writing." 1.05M context, max input 922,000, 128K max output, 2026-06-01 cutoff, $1/$5 ($0.05 cached = 5%, cache writes $1.25 30m), batch $0.50/$2.50; >272K input: $2/$7.50 (costTiers). Reasoning effort none/low/medium (default)/high/xhigh/max. The page says "Tool calling requires the Responses API."; on Chat Completions, which this library speaks, one function tool was tested 2026-11-29: HTTP 400 with no reasoning_effort, HTTP 200 with the tool call at reasoning_effort none, 1 call each, so a tool-using call carries reasoning_effort none and says so (was: Responses-API-only per the page, so maxTools 0, until this release). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-6.1-sol minus one on every archetype.',
+      'GPT-6.1 Terra (doc-read 2026-11-11). "A fast, efficient model for visual reasoning, precise computer use, and clear, natural writing." 1.05M context, max input 922,000, 128K max output, 2026-06-01 cutoff, $1/$5 ($0.05 cached = 5%, cache writes $1.25 30m), batch $0.50/$2.50; >272K input: $2/$7.50 (costTiers). Reasoning effort none/low/medium (default)/high/xhigh/max. The page says "Tool calling requires the Responses API."; on Chat Completions, which this library speaks, one function tool was tested 2026-11-29: HTTP 400 with no reasoning_effort, HTTP 200 with the tool call at reasoning_effort none, 1 call each, so a tool-using call carries reasoning_effort none and says so. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: gpt-6.1-sol minus one on every archetype.',
     family: 'openai-gpt',
     archetypePerf: {
       critique: 8,    // judgment — gpt-6.1-sol 9 − 1; unmeasured
@@ -5057,7 +5073,11 @@ const PROFILES_RAW: ModelProfile[] = [
     weaknesses: [],
     // our record (moved out of notes, 2026-12): (clone's 64k corrected)
     // our record (moved out of notes, 2026-12): — no brain evidence yet; earns placement via the machinery
-    notes: "Sonnet 5 (2026-06): near-Opus quality on coding/agentic work at Sonnet cost. Verified 2026-07-02 against the claude-api reference: 1M ctx, 128k out, $3/$15 sticker (intro $2/$10 through 2026-08-31). New tokenizer ~30% more tokens vs sonnet-4-6. Consumer hazards: non-default temperature/top_p/top_k 400 (temp:0 rejected — deterministic-scoring consumers must omit); thinking defaults to adaptive when omitted. status:preview.",
+    // alpha.140 (R10) — the price Anthropic charges: the launch price stayed (pricing page, read
+    // 2026-12-11T06:26:44Z); the trailing "status:preview." went (the profile is `current`). Migration
+    // 120 quotes the old text whole in its guard.
+    // our record (moved out of notes, 2026-12): Until alpha.140 this note gave $3/$15 as Sonnet 5's standard price and $2/$10 as an introductory price through 2026-08-31, and it ended with status:preview; Anthropic's pricing page, read on 2026-12-11, says the $2/$10 price is now the standard one and the increase to $3/$15 will not occur (the day the page first said so was not read).
+    notes: "Sonnet 5 (2026-06): near-Opus quality on coding/agentic work at Sonnet cost. Verified 2026-07-02 against the claude-api reference: 1M ctx, 128k out. $2/$10 per million input/output tokens is the standard price (Anthropic's pricing page, read 2026-12-11: the launch price stayed and the increase to $3/$15 will not occur). New tokenizer ~30% more tokens vs sonnet-4-6. Consumer hazards: non-default temperature/top_p/top_k 400 (temp:0 rejected — deterministic-scoring consumers must omit); thinking defaults to adaptive when omitted.",
     // Master plan §6.2 anchor. Tier 0 for plan/generate/ask/extract/transform
     // in starter chains; tier 1 cross-provider for hunt/summarize/classify.
     archetypePerf: {

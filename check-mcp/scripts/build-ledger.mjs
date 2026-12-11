@@ -48,6 +48,10 @@
  * `googleNotices`: whitespace flattened, links reduced to their text). A callout under a section heading that names an id
  * with no row there (and no route target there), names only rows that do not route, or does not give its row's route target
  * and date, stops the generator with its text and the row's line; so does a callout above every section that names an id.
+ * 0.4.11 (R2): a replacement cell routes by one reading (src/ledger-check.mjs `googleRoute`), shared with `googleNotices`: a
+ * cell whose route word is negated ("with no automatic rerouting") is no route, and one that holds "rout" in neither form
+ * stops the generator. (R3, R4): a callout that names rows with no route is the notice of each whose shutdown date it gives
+ * with the id in one sentence; such a row carries it whole as `notice` and its date as `shutdown`, not `shutdownFloor`.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -78,6 +82,7 @@ import {
   fineTuneNoteTies,
   sentenceAround,
   googleNotices,
+  googleRoute,
 } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
@@ -363,8 +368,16 @@ const unbacktick = (s) =>
     }
     const id = idm[1];
     const deprecatedSection = /^Deprecated (models|agents)/.test(r.h3 ?? '');
-    const routes = /rout/i.test(replCell);
-    const routesTo = routes ? (/`([^`]+)`/.exec(replCell) ?? [])[1] : undefined;
+    // 0.4.11 (R2): the one route reading (src/ledger-check.mjs googleRoute; until 0.4.11 `/rout/i` here, so "with no automatic
+    // rerouting" routed the row to the first code-marked token of its cell, its own id). A cell that holds "rout" in neither
+    // form stops the generator with the row printed.
+    const route = googleRoute(replCell, id);
+    if (route.odd) {
+      console.error(`stop: ${fd}: the replacement cell of \`${id}\` under "${r.h2}${r.h3 ? ` › ${r.h3}` : ''}" ${route.odd}\n  row: ${cells.join(' | ')}\nNo ledger written.`);
+      process.exit(1);
+    }
+    const routes = route.to !== undefined;
+    const routesTo = route.to;
     const shutdown = isoOf(shutdownText);
     const said = deprecatedSentence(id);
     let word;
@@ -460,17 +473,31 @@ const unbacktick = (s) =>
       console.error(`stop: ${stops.length} callout(s) on ${fd} are not a shape this version reads. No ledger written.`);
       process.exit(1);
     }
-    for (const { id, section, notice } of notices) {
+    for (const { id, section, notice, dated } of notices) {
       const r = rows.find((x) => x.provider === 'google' && x.url === URL.google && x.id === id);
-      if (!r || r.section !== section || !r.routesTo) {
-        console.error(`stop: ${fd}: the notice under "## ${section}" names \`${id}\`, and the ledger's row for it ${r ? `sits under "${r.section}"${r.routesTo ? '' : ' and does not route'}` : 'was not written'}\n  notice: ${notice}. No ledger written.`);
+      // 0.4.11 (R3): a dated notice sits above a row with no route; every other notice above a routed row, as before
+      const fits = r && r.section === section && (dated ? !r.routesTo : !!r.routesTo);
+      if (!fits) {
+        console.error(
+          `stop: ${fd}: the notice under "## ${section}" names \`${id}\`, and the ledger's row for it ${
+            r ? `sits under "${r.section}"${dated ? (r.routesTo ? ' and routes' : '') : r.routesTo ? '' : ' and does not route'}` : 'was not written'
+          }\n  notice: ${notice}. No ledger written.`,
+        );
         process.exit(1);
       }
       if (!wordOn(dep, notice)) throw new Error(`notice for ${id} not found on ${fd}: ${notice}`);
       r.notice = notice;
+      // 0.4.11 (R4): the row's own callout says it "will shut down on" its date, so the date is a date, not the earliest
+      // possible one (the reasoning of Amendment C, ruling 5, for a routed row's date, at the `shutdown:` lines above)
+      if (dated) {
+        if (r.shutdownFloor === undefined) throw new Error(`google: the dated notice of ${id} sits above a row with no date: ${r.dateText}`);
+        r.shutdown = r.shutdownFloor;
+        delete r.shutdownFloor;
+      }
     }
     for (const n of notes) log.push(n);
-    log.push(`google: ${notices.length} notice(s) above a routed row: ${notices.map((n) => n.id).join(', ') || 'none'}`);
+    log.push(`google: ${notices.filter((n) => !n.dated).length} notice(s) above a routed row: ${notices.filter((n) => !n.dated).map((n) => n.id).join(', ') || 'none'}`);
+    log.push(`google: ${notices.filter((n) => n.dated).length} notice(s) giving the shutdown date of a row with no route: ${notices.filter((n) => n.dated).map((n) => n.id).join(', ') || 'none'}`);
   }
 
   // Release-notes rows for ids the deprecations page no longer lists.
@@ -791,28 +818,34 @@ const DEFINITIONS = [
   // 2026-11-25T09:06:11Z; each as the page writes it, its links kept, so the drift check reads it as it is). The first is
   // quoted on the card for a fine-tune of a model on the rows its link ties it to (src/ledger-check.mjs fineTuneNoteTie);
   // the other four are read and checked here, by the drift check and in each run, so a moved one is said, and not printed.
+  // 0.4.11 (R5): as the page writes it read 2026-12-11T07:08:26Z — its link's address gained ".md"
+  // ("…/docs/deprecations#2026-04-22-…" → "…/docs/deprecations.md#2026-04-22-…"); the words are those of 0.4.7
   {
     provider: 'openai',
     word: 'fine-tunes of the October 2026 shutdown',
     url: URL.openai,
     file: 'openai-deprecations.md',
     quote:
-      'Fine-tuned versions of the [legacy GPT models shut down in October 2026](https://developers.openai.com/api/docs/deprecations#2026-04-22-legacy-gpt-model-snapshots) followed the same shutdown schedule as their underlying base models.',
+      'Fine-tuned versions of the [legacy GPT models shut down in October 2026](https://developers.openai.com/api/docs/deprecations.md#2026-04-22-legacy-gpt-model-snapshots) followed the same shutdown schedule as their underlying base models.',
   },
+  // 0.4.11 (R6): the page's present sentence, under "## Update to OpenAI’s self-serve fine-tuning" (read
+  // 2026-12-11T07:08:26Z); until 0.4.10 "You can continue to run inference on each existing fine-tuned model until OpenAI
+  // retires its underlying base model.", which the page no longer carries. Read and checked, not printed.
   {
     provider: 'openai',
     word: 'existing fine-tuned models',
     url: URL.openai,
     file: 'openai-deprecations.md',
-    quote: 'You can continue to run inference on each existing fine-tuned model until OpenAI retires its underlying base model.',
+    quote: 'You can continue to use each model ID for inference through the Chat Completions and Responses APIs until its base model shuts down.',
   },
+  // 0.4.11 (R5): as the page writes it read 2026-12-11T07:08:26Z — its link's address gained ".md"
   {
     provider: 'openai',
     word: 'fine-tuning training on babbage-002 and davinci-002',
     url: URL.openai,
     file: 'openai-deprecations.md',
     quote:
-      'The October 2024 shutdown for [fine-tuning training on `babbage-002` and `davinci-002`](https://developers.openai.com/api/docs/deprecations#2024-08-29-fine-tuning-training-on-babbage-002-and-davinci-002-models) applied to creating new fine-tuned models. Existing fine-tuned models were unaffected by that change.',
+      'The October 2024 shutdown for [fine-tuning training on `babbage-002` and `davinci-002`](https://developers.openai.com/api/docs/deprecations.md#2024-08-29-fine-tuning-training-on-babbage-002-and-davinci-002-models) applied to creating new fine-tuned models. Existing fine-tuned models were unaffected by that change.',
   },
   {
     provider: 'openai',
@@ -821,13 +854,14 @@ const DEFINITIONS = [
     file: 'openai-deprecations.md',
     quote: 'Existing fine-tuned models from those GPT-3.5 Turbo snapshots were unaffected by that shutdown.',
   },
+  // 0.4.11 (R5): as the page writes it read 2026-12-11T07:08:26Z — its link's address gained ".md"
   {
     provider: 'openai',
     word: 'the legacy fine-tunes endpoint',
     url: URL.openai,
     file: 'openai-deprecations.md',
     quote:
-      'The [legacy fine-tunes endpoint shutdown](https://developers.openai.com/api/docs/deprecations#2023-08-22-fine-tunes-endpoint) also removed access to models trained with that endpoint.',
+      'The [legacy fine-tunes endpoint shutdown](https://developers.openai.com/api/docs/deprecations.md#2023-08-22-fine-tunes-endpoint) also removed access to models trained with that endpoint.',
   },
   // 0.4.7, fix pass 1: Google's sentence that makes *shut down* its own word for a row under "Deprecated models" or
   // "Deprecated agents" (the page's text as htmlToText gives it, read 2026-11-25T09:06:12Z; bold's marks kept as the page writes them)

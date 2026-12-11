@@ -650,11 +650,14 @@ function ledgerLine(a: {
   const readOn = row.readOn;
   const date = row.shutdown;
   const floor = row.shutdownFloor;
-  const past = date !== undefined && date <= readOn;
+  // 0.4.11 (Amendment A, ruling 2): a date that is the day the page was read is not before the read — the page gives a
+  // day, not an hour (until 0.4.11 `date <= readOn`, and a row dated the read day said "before this read")
+  const past = date !== undefined && date < readOn;
   // 0.4.7 (R8, Amendment A1): a date after the day the page was read and before this run's day is said as the page's date
   // with its distance, never in the future ("shuts down on") and never as done ("was shut down"), which only the page's
   // own word can say; whether or not the page was read in this run (until 0.4.7 the tense came from the read day alone)
-  const lapsed = (d: string | undefined) => d !== undefined && d > readOn && daysUntil(a.today, d) < 0;
+  // 0.4.11 (Amendment A, ruling 2): the read day itself counts (until 0.4.11 `d > readOn`)
+  const lapsed = (d: string | undefined) => d !== undefined && d >= readOn && daysUntil(a.today, d) < 0;
   const ago = (d: string) => distanceWords(a.today, d);
   // 0.4.9 (R4): a "not before" date that is before the day of the run, whatever the day the page was read
   const floorPassed = (d: string | undefined) => d !== undefined && daysUntil(a.today, d) < 0;

@@ -288,6 +288,67 @@ export function noticeHolds(notice, row) {
 
 /** A date as Google's page writes one ("December 1, 2026"). */
 const GOOGLE_DATE = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/;
+/** A date cell that is a date and nothing else. */
+const GOOGLE_DATE_CELL = new RegExp(`^${GOOGLE_DATE.source}$`);
+
+// ── 0.4.11 (R2): does a replacement cell route? ─────────────────────────
+// The one reading of a Google replacement cell's route: the generator's row reader and googleNotices both call it. Until
+// 0.4.11 each read `/rout/i` alone, so "with no automatic rerouting" (the cell of `lyria-realtime-exp`, read 2026-12-11)
+// was a route, and its target the first code-marked token of the cell: the row's own id.
+
+/** The route word itself negated: "no automatic rerouting", "no rerouting", "won't automatically reroute", "will not reroute", "not rerouted", "does not route". */
+const ROUTE_NEGATED = /\b(?:no|not|never|won['’]t|doesn['’]t|don['’]t|isn['’]t|aren['’]t|cannot|can['’]t)\s+(?:(?:be|being|automatic|automatically)\s+)*(?:re)?rout\w*/gi;
+/**
+ * Requests said to route to a named model, in the forms the seven routed cells of the page read 2026-12-11 use: "API
+ * requests will automatically route to `x`", "automatically routes API requests to `x`", "the endpoint automatically routes
+ * API requests to `x`", "API requests to `id` route to `x`" (and "is automatically routing API requests to `x`", the form of
+ * 2026-12-03).
+ */
+const ROUTE_SAID = /\b(?:route|routes|routing)(?:\s+API\s+requests)?\s+to\s+`[^`]+`/i;
+
+/**
+ * 0.4.11 (R2): a Google replacement cell's route. `{ to }` when the cell says requests route to a named model, the target
+ * being the first code-marked token of the cell (as until 0.4.11); `{}` when it holds no route word, or holds it only negated
+ * ("with no automatic rerouting"); `{ odd }`, in words, when it holds a route word in neither form, in both, or names the
+ * row's own id as the target — the generator stops on it with the row printed. A "not" that governs another verb of the
+ * sentence ("the endpoint is not shutting down and automatically routes API requests to …") does not negate the route.
+ * @param {string} cell the replacement cell as the page writes it  @param {string} id the row's own id
+ * @returns {{ to?: string, odd?: string }}
+ */
+export function googleRoute(cell, id) {
+  const c = flat(unlinked(cell ?? ''));
+  if (!/rout/i.test(c)) return {};
+  const masked = c.replace(ROUTE_NEGATED, (m) => ' '.repeat(m.length));
+  const negated = masked !== c;
+  const said = ROUTE_SAID.test(masked);
+  if (negated && !said && !/rout/i.test(masked)) return {};
+  if (negated) return { odd: 'says requests route and says they do not' };
+  if (!said) return { odd: 'holds the word "rout…" in neither form this version reads (requests route to a named model; the route word negated)' };
+  const to = /`([^`]+)`/.exec(cell)?.[1];
+  if (to === undefined) return { odd: 'says requests route and names no model in code marks' };
+  if (to === id) return { odd: `names the row's own id \`${id}\` as its route target` };
+  return { to };
+}
+
+/**
+ * 0.4.11 (R3): the sentences of a callout's text (flattened): split after a full stop, a "!" or a "?" that a space follows,
+ * so the full stop of a version ("3.5") or of an address does not end one.
+ * @param {string} text
+ */
+export function calloutSentences(text) {
+  return flat(text).split(/(?<=[.!?])\s+/);
+}
+
+/**
+ * 0.4.11 (R3): does the callout give this row's date with its id, as the page writes both, in one sentence? The id in code
+ * marks and the date cell (a date and nothing else) inside the same sentence of the callout.
+ * @param {string} notice  @param {{ id: string, dateText?: string }} row
+ */
+export function noticeDates(notice, row) {
+  const d = flat((row.dateText ?? '').replace(/\*\*/g, ''));
+  if (!GOOGLE_DATE_CELL.test(d)) return false;
+  return calloutSentences(notice).some((s) => s.includes(`\`${row.id}\``) && s.includes(d));
+}
 
 /**
  * 0.4.9 (R2): may the generator keep this notice on its row? It gives the row's route target (in code marks), and either
@@ -310,6 +371,10 @@ export function noticeKept(notice, row) {
  * cell says so); an id it names that is a route target of one of those rows is read as the target. Stops: a callout above
  * every section that names an id; an id with no row under the callout's heading and not a route target there; a callout
  * that names rows of which none routes; a notice that does not hold its row's target and date; a row named by two callouts.
+ * 0.4.11 (R3): a callout that names rows of which none routes is the notice of each of them whose date it gives with its id
+ * in one sentence (noticeDates), marked `dated: true`; it stops only when it is the notice of none of them. In such a
+ * callout an id with no row under its heading does not stop it: it is noted (no row on any table: not an id; a row
+ * elsewhere: named beside the row).
  * @param {string} dep the page's text, as pageTextOf gives it
  */
 export function googleNotices(dep) {
@@ -333,20 +398,52 @@ export function googleNotices(dep) {
     const own = tables.filter((r) => r.h2 === c.h2 && (r.h3 ?? null) === c.h3);
     const section = c.h3 === null ? [...own, ...tables.filter((r) => r.h2 === c.h2 && r.h3 !== null)] : own;
     const rowOf = (id) => section.find((r) => (r.cells[0] ?? '').includes(`\`${id}\``));
-    const routeOf = (r) => (/rout/i.test(r.cells[3] ?? '') ? (/`([^`]+)`/.exec(r.cells[3]) ?? [])[1] : undefined);
+    // 0.4.11 (R2): the one route reading (until 0.4.11 `/rout/i`, so a cell that says requests are not rerouted routed)
+    const idOf = (r) => /`([^`]+)`/.exec(r.cells[0] ?? '')?.[1] ?? '';
+    const routeOf = (r) => googleRoute(r.cells[3] ?? '', idOf(r)).to;
     const named = ids.map((id) => ({ id, r: rowOf(id) })).filter((x) => x.r);
     const routed = named.filter((x) => routeOf(x.r));
     const targets = new Set(section.map(routeOf).filter(Boolean));
     const stray = ids.filter((id) => !rowOf(id) && !targets.has(id));
     const rowsText = named.map((x) => `\n  row: ${lineOf(x.r)}`).join('');
+    // 0.4.11 (R3): a callout that names rows of its section, none of which routes, is the notice of each of them whose date
+    // cell is a date and whose id stands with that date in one sentence of the callout; of no other row. A code-marked token
+    // with no row on any table of the page is not an id; an id with a row elsewhere on the page is one the page names beside
+    // the row; both are noted, neither stops. A callout that is by this rule the notice of none of the rows it names stops.
+    if (routed.length === 0 && named.length > 0) {
+      const dated = named.filter((x) => noticeDates(c.text, { id: x.id, dateText: x.r.cells[2] ?? '' }));
+      if (dated.length === 0) {
+        stops.push(
+          `a callout ${where} names ${named.map((x) => `\`${x.id}\``).join(', ')}, a row whose requests do not route, and gives the date of none of them with its id in one sentence; this version reads a notice above a routed row, or one that gives the shutdown date of a row with no route\n  notice: ${c.text}${rowsText}`,
+        );
+        continue;
+      }
+      for (const { id, r } of dated) {
+        if (notices.some((n) => n.id === id)) {
+          stops.push(`\`${id}\` is named by a second callout ${where}; this version reads one notice per row\n  notice: ${c.text}`);
+          continue;
+        }
+        notices.push({ id, section: r.h3 ? `${r.h2} › ${r.h3}` : r.h2, notice: c.text, dated: true });
+      }
+      for (const { id } of named.filter((x) => !dated.includes(x)))
+        notes.push(`google: also named by the notice ${where}: \`${id}\`, a row of that table whose shutdown date the notice does not give with its id in one sentence; it is not that row's notice`);
+      // 0.4.11 (Amendment A, ruling 4): R3's "on a table of the page" is read as "the model id of a row" (a row's first
+      // cell), not any cell: `BidiGenerateMusic` stands in Lyria's replacement cell and is still not an id
+      const onTables = new Set(tables.flatMap((r) => [...(r.cells[0] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1])));
+      for (const id of stray)
+        notes.push(
+          onTables.has(id)
+            ? `google: the notice ${where} names \`${id}\`, which has a row elsewhere on the page; read as named beside the row, not as its notice`
+            : `google: the notice ${where} names \`${id}\`, which has no row on any table of the page; not read as an id`,
+        );
+      continue;
+    }
     if (stray.length)
       stops.push(
         `a callout ${where} names ${stray.map((i) => `\`${i}\``).join(', ')}, ${stray.length === 1 ? 'which has no row in that section\'s table and is no row\'s route target there' : 'which have no row in that section\'s table and are no row\'s route target there'}\n  notice: ${c.text}${rowsText}`,
       );
-    if (routed.length === 0) {
-      if (named.length) stops.push(`a callout ${where} names ${named.map((x) => `\`${x.id}\``).join(', ')}, a row whose requests do not route; this version reads a notice above a routed row only\n  notice: ${c.text}${rowsText}`);
-      continue;
-    }
+    // a callout that names no row of its section (0.4.11: one that names rows, none routed, is read above)
+    if (routed.length === 0) continue;
     for (const { id, r } of routed) {
       const to = routeOf(r);
       if (!noticeKept(c.text, { routesTo: to, dateText: r.cells[2] ?? '' })) {

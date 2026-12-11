@@ -31,6 +31,8 @@ import type {
   BestPracticeAdvisory,
   MutationApplied,
   ChainModelEntry,
+  NormalizedTokens,
+  WalkedAttempt,
 } from './ir.js';
 import { CallError, InputModalityError } from './ir.js';
 import { deriveOwnership } from './advisor.js';
@@ -43,6 +45,7 @@ import {
   peekRegisteredShapeKey,
   effortSetOfRequest,
   resolveOutcomeSource,
+  scrubErrorMessage,
 } from './brain.js';
 import {
   resolveGoldenCaptureRate,
@@ -227,6 +230,12 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       // Service-impaired boundary: nothing reachable. Throw immediately
       // without firing any HTTP calls. Brain still records the failure.
       const latencyMs = Date.now() - start;
+      const noReachableAttempts: CallAttempt[] = dropped.map((m) => ({
+        model: m,
+        status: 'terminal',
+        errorCode: 'unreachable_provider',
+        message: `No API key for ${m}'s provider — set one of PROVIDER_ENV_KEYS or pass apiKeys`,
+      }));
       await record({
         handle: initial.handle,
         source: opts.source,
@@ -238,13 +247,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         success: false,
         errorType: 'no_reachable_models',
         promptPreview: extractPromptPreview(ir),
+        // alpha.140 (R3) — the unreachable models; no request left for any of them.
+        walkedAttempts: noReachableAttempts.map((a) => walkedAttemptOf(a, { reached: false })),
       });
-      const noReachableAttempts: CallAttempt[] = dropped.map((m) => ({
-        model: m,
-        status: 'terminal',
-        errorCode: 'unreachable_provider',
-        message: `No API key for ${m}'s provider — set one of PROVIDER_ENV_KEYS or pass apiKeys`,
-      }));
       throw new CallError(
         `call(): no reachable models in chain. Filtered: [${dropped.join(', ')}]. Add a key for one provider, or pass apiKeys.`,
         noReachableAttempts,
@@ -327,6 +332,14 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       // any HTTP calls. Consumer misconfiguration (block-list ate
       // the whole chain) classifies as terminal.
       const latencyMs = Date.now() - start;
+      const blockedAttempts: CallAttempt[] = dropped.map((m) => ({
+        model: m,
+        status: 'terminal',
+        errorCode: 'blocked_by_policy',
+        message: isProviderBlocked(m, blockedProviders)
+          ? `Skipped — model ${m}'s provider is in CompilePolicy.blockedProviders`
+          : `Skipped — model ${m} is in CompilePolicy.blockedModels`,
+      }));
       await record({
         handle: initial.handle,
         source: opts.source,
@@ -338,15 +351,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         success: false,
         errorType: 'all_blocked_by_policy',
         promptPreview: extractPromptPreview(ir),
+        // alpha.140 (R3) — the attempts this CallError reports: every target, skipped by policy.
+        walkedAttempts: blockedAttempts.map((a) => walkedAttemptOf(a, { reached: false })),
       });
-      const blockedAttempts: CallAttempt[] = dropped.map((m) => ({
-        model: m,
-        status: 'terminal',
-        errorCode: 'blocked_by_policy',
-        message: isProviderBlocked(m, blockedProviders)
-          ? `Skipped — model ${m}'s provider is in CompilePolicy.blockedProviders`
-          : `Skipped — model ${m} is in CompilePolicy.blockedModels`,
-      }));
       throw new CallError(
         `call(): all chain targets blocked by CompilePolicy.${hasProviderBlock ? (hasModelBlock ? 'blockedModels/blockedProviders' : 'blockedProviders') : 'blockedModels'}: [${dropped.join(', ')}]`,
         blockedAttempts,
@@ -382,6 +389,13 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     }
     if (kept.length === 0) {
       const latencyMs = Date.now() - start;
+      const kp = keep.provider ?? 'an unknown provider';
+      const withheldAttempts: CallAttempt[] = withheld.map((m) => ({
+        model: m,
+        status: 'terminal' as const,
+        errorCode: 'native_parts_other_provider',
+        message: `Skipped before the wire — ${m} is not a ${kp} model, and the messages carry native blocks for ${kp}`,
+      }));
       await record({
         handle: initial.handle,
         source: opts.source,
@@ -394,23 +408,19 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         errorType: 'no_target_on_parts_provider',
         promptPreview: extractPromptPreview(ir),
         mutationsApplied: [...initial.mutationsApplied, ...callMutations].map((m) => m.id),
+        // alpha.140 (R3) — the attempts this CallError reports: every target withheld, none sent.
+        walkedAttempts: withheldAttempts.map((a) => walkedAttemptOf(a, { reached: false })),
       });
       const also = [
         unreachableFiltered && unreachableFiltered.length > 0 ? `auto-filtered, no API key: [${unreachableFiltered.join(', ')}]` : '',
         policyBlockedFiltered && policyBlockedFiltered.length > 0 ? `policy-blocked: [${policyBlockedFiltered.join(', ')}]` : '',
       ].filter(Boolean);
-      const kp = keep.provider ?? 'an unknown provider';
       throw new CallError(
         `call(): the messages carry provider-native blocks (Message.parts) written for ${kp} (${partsKeptHowWords(keep)}), ` +
           `and no ${kp} model is left in the chain: [${withheld.join(', ')}] are of another provider and were not sent the blocks` +
           `${also.length > 0 ? ` (also ${also.join('; ')})` : ''}. ` +
           `Add a ${kp} model or its key, name the provider with CallOptions.partsProvider, or set CallOptions.allowCrossProviderParts when every provider in your chain accepts these blocks.`,
-        withheld.map((m) => ({
-          model: m,
-          status: 'terminal' as const,
-          errorCode: 'native_parts_other_provider',
-          message: `Skipped before the wire — ${m} is not a ${kp} model, and the messages carry native blocks for ${kp}`,
-        })),
+        withheldAttempts,
         undefined,
         'no_target_on_parts_provider',
         callMutations,
@@ -467,9 +477,19 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   // cannot miss a site. There are six `pushAttempt` calls and a seventh added
   // later would get the hook for free; a raw `attempts.push` would not, which
   // is exactly how a notification channel silently goes partial.
-  const pushAttempt = (attempt: CallAttempt): void => {
+  //
+  // alpha.140 (R2) — the same choke point builds the row's `walked_attempts` entry for every
+  // non-success attempt, so no site can miss it either. Whether a request left for the attempt
+  // (`reached`) is said by the site, never read from the code's spelling; a failed attempt the
+  // provider answered with usage (a contract violation) carries its tokens.
+  const walked: WalkedAttempt[] = [];
+  const pushAttempt = (
+    attempt: CallAttempt,
+    walk?: { reached: boolean; tokens?: { input: number; output: number } },
+  ): void => {
     attempts.push(attempt);
     if (attempt.status === 'success') return;
+    walked.push(walkedAttemptOf(attempt, walk ?? { reached: true }));
     // Swallow: a consumer's telemetry bug must never take down the call it is
     // observing. Notification, never veto.
     try { opts.onFailedAttempt?.(attempt); } catch { /* observer, not participant */ }
@@ -486,7 +506,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         status: 'terminal',
         errorCode: 'aborted',
         message: 'Skipped — caller abortSignal fired before this attempt started',
-      });
+      }, { reached: false });
       break;
     }
 
@@ -517,7 +537,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
           providerFailReason === 'billing_exhausted'
             ? `Skipped — provider ${targetProfile.provider} is out of credits (seen earlier in this call); a billing failure is account-wide, so this attempt cannot succeed until a human funds the account`
             : `Skipped — provider ${targetProfile.provider} returned 401/403 earlier in this call; same key inferred to fail`,
-      });
+      }, { reached: false });
       continue;
     }
 
@@ -562,7 +582,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
           status: 'terminal',
           errorCode: 'compile_error',
           message: err instanceof Error ? err.message : String(err),
-        });
+        }, { reached: false });
         // If we can't even compile for this fallback, treat as terminal for
         // this target and continue walking the chain.
         continue;
@@ -625,13 +645,14 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     if (!validated.ok && validated.errorCode === 'thinking_prefix_mismatch' && thinkingPrefixRetry === undefined) {
       const s = stripThinkingBlocks(ir.history);
       if (s.stripped > 0) {
+        // The provider answered this attempt (the prefix-check 400).
         pushAttempt({
           model: targetModel,
           status: validated.errorType,
           errorCode: validated.errorCode,
           message: validated.message,
           ...attemptClassOf(validated),
-        });
+        }, { reached: validated.notSent !== true, tokens: validated.tokens });
         thinkingPrefixRetry = { model: targetModel, stripped: s.stripped };
         stripRetryTag = s.stripped;
         try {
@@ -655,6 +676,8 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
             errorCode: 'compile_error',
             message: err instanceof Error ? err.message : String(err),
             raw: null,
+            // alpha.140 — the re-send was never made: its compile threw.
+            notSent: true,
           };
         }
       }
@@ -752,7 +775,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
               ...attemptClassOf(validated),
         ...takeStripTag(),
         ...truncatedTextOf(validated),
-      });
+      }, { reached: validated.notSent !== true, tokens: validated.tokens });
       safeEmit(() =>
         emitExecuteAttempt(traceId, ir.appId, { model: targetModel, attemptIndex: i }),
       );
@@ -846,10 +869,13 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         // alpha.105 (migration 074) — what the provider said it served.
         servedModel: validated.response.servedModel,
         tokensIn: validated.response.tokens.input,
+        // alpha.140 (R8) — on the Google wire this is what Google bills, thinking included.
         tokensOut: validated.response.tokens.output,
+        thinkingTokens: validated.response.tokens.thinking,
         latencyMs,
         success: true,
-        emptyResponse: validated.response.tokens.output === 0,
+        // alpha.140 (R8) — the ANSWER's tokens: a thinking model that wrote nothing is still empty.
+        emptyResponse: answerTokens(validated.response.tokens) === 0,
         toolsCalled: validated.response.toolCalls.map((tc) => tc.name),
         actualModel:
           targetModel !== initial.target ? targetModel : undefined,
@@ -888,6 +914,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         // alpha.66 — migration 039. Omitted (not false) when no retry fired
         // so pre-039 brains never see the key.
         retriedSameModel: retriedSameModel || undefined,
+        // alpha.140 (R1/R3, migration 120) — the attempts this call walked, on its own row;
+        // `[]` when none failed. A pre-120 brain refuses the row: migration first.
+        walkedAttempts: [...walked],
       });
 
       if (fellOver) {
@@ -942,7 +971,8 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       if (
         goldenRate > 0 &&
         resolveOutcomeSource(opts.source) === undefined &&
-        validated.response.tokens.output > 0 &&
+        // alpha.140 (R8) — the answer's tokens, not the billed output (thinking excluded).
+        answerTokens(validated.response.tokens) > 0 &&
         shouldCaptureGolden(goldenRate)
       ) {
         const consent =
@@ -1106,7 +1136,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       ...attemptClassOf(validated),
       ...takeStripTag(),
       ...truncatedTextOf(validated),
-    });
+    }, { reached: validated.notSent !== true, tokens: validated.tokens });
     lastErr = validated;
 
     if (validated.errorType === 'terminal' || opts.noFallback) {
@@ -1190,6 +1220,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     route: opts.route,
     tokensIn: lastErr?.tokens?.input ?? 0,
     tokensOut: lastErr?.tokens?.output ?? 0,
+    thinkingTokens: lastErr?.tokens?.thinking,
     latencyMs,
     success: false,
     errorType: lastErr?.errorCode,
@@ -1207,6 +1238,8 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       callMutations.length > 0
         ? [...initial.mutationsApplied, ...callMutations].map((m) => m.id)
         : undefined,
+    // alpha.140 (R3) — every non-success attempt of the exhausted chain, in order.
+    walkedAttempts: [...walked],
   });
 
   const filteredNote =
@@ -1819,7 +1852,7 @@ function validateStructuredContract(
         errorCode: 'max_tokens_on_text_output',
         message: `Provider returned finishReason="${exec.response.finishReason}" on a text call with lengthIsFailure — the answer was cut at the output cap after ${(exec.response.text ?? '').length} characters (kept on the attempt row as truncatedText)`,
         raw: exec.response.raw,
-        tokens: { input: exec.response.tokens.input, output: exec.response.tokens.output },
+        tokens: usageOfViolation(exec.response.tokens),
         truncatedText: exec.response.text ?? '',
       };
     }
@@ -1836,7 +1869,7 @@ function validateStructuredContract(
       raw: exec.response.raw,
       // alpha.66 — the provider DID serve this call; carry the real usage so
       // exhausted-chain failure rows aren't stamped tokens_in=0 (PB 05-18 ask 4).
-      tokens: { input: exec.response.tokens.input, output: exec.response.tokens.output },
+      tokens: usageOfViolation(exec.response.tokens),
     };
   }
 
@@ -1869,9 +1902,59 @@ function validateStructuredContract(
       errorCode: 'structured_output_parse_failed',
       message: err instanceof Error ? err.message : String(err),
       raw: exec.response.raw,
-      tokens: { input: exec.response.tokens.input, output: exec.response.tokens.output },
+      tokens: usageOfViolation(exec.response.tokens),
     };
   }
+}
+
+/**
+ * alpha.140 — the usage a contract violation carries: input and the billed output, and the
+ * thinking count where the wire gave one (so an exhausted chain's row says it as a served row does).
+ */
+function usageOfViolation(t: NormalizedTokens): { input: number; output: number; thinking?: number } {
+  return t.thinking === undefined
+    ? { input: t.input, output: t.output }
+    : { input: t.input, output: t.output, thinking: t.thinking };
+}
+
+/**
+ * alpha.140 (R8) — the answer's own tokens: the billed output less the thinking inside it. Read
+ * where a test means "did the model write anything" (`emptyResponse`, the golden capture), so a
+ * thinking model that answered nothing stays empty now that Google's output counts its thoughts.
+ */
+export function answerTokens(t: Pick<NormalizedTokens, 'output' | 'thinking'>): number {
+  return t.output - (t.thinking ?? 0);
+}
+
+/**
+ * alpha.140 (R2) — one walked attempt as `call()` writes it into `walked_attempts`: the attempt's
+ * fields in their stored names, the provider from the profile (else the id), the message scrubbed
+ * and cut, `reached` as the site said, the tokens only where the provider answered with usage.
+ * Never the attempt's `truncatedText`.
+ */
+function walkedAttemptOf(
+  a: CallAttempt,
+  walk: { reached: boolean; tokens?: { input: number; output: number } },
+): WalkedAttempt {
+  const provider = tryGetProfile(a.model)?.provider ?? inferProviderFromId(a.model);
+  const msg = scrubErrorMessage(a.message);
+  const entry: WalkedAttempt = {
+    model: a.model,
+    ...(provider ? { provider } : {}),
+    status: a.status === 'terminal' ? 'terminal' : 'retryable',
+    ...(a.errorCode !== undefined ? { error_code: a.errorCode } : {}),
+    ...(msg !== undefined ? { error_message: msg } : {}),
+    reached: walk.reached,
+  };
+  if (a.fallbackClass !== undefined) entry.fallback_class = a.fallbackClass;
+  if (a.quotaId !== undefined) entry.quota_id = a.quotaId;
+  if (a.sameModelRetry === true) entry.same_model_retry = true;
+  if (a.thinkingStrippedRetry !== undefined) entry.thinking_stripped_retry = a.thinkingStrippedRetry;
+  if (walk.tokens) {
+    entry.tokens_in = walk.tokens.input;
+    entry.tokens_out = walk.tokens.output;
+  }
+  return entry;
 }
 /**
  * alpha.66 — the two structured-output contract-violation codes that qualify

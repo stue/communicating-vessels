@@ -21,6 +21,36 @@ import type {
 } from './ir.js';
 import { anthropicBetaFor, readInputTransformations } from './request-shapes.js';
 
+/** Google's `usageMetadata`, the fields the library reads. */
+export interface GoogleUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  totalTokenCount?: number;
+  cachedContentTokenCount?: number;
+  thoughtsTokenCount?: number;
+}
+
+/**
+ * alpha.140 (R8) — Google's `usageMetadata` as the library counts it, single-shot
+ * (`normalizeGoogle`, execute.ts) and streamed (`streamGoogle`). The output is what Google bills:
+ * `candidatesTokenCount` plus `thoughtsTokenCount` (the thinking guide and the pricing page, read
+ * 2026-12-11: thinking tokens are billed at the output price; five real calls of 2026-12-11 showed
+ * `totalTokenCount` = prompt + candidates + thoughts). `thinking` is the thoughts count where the
+ * response carries it, absent otherwise. `total` is as it was. (was: `output:
+ * candidatesTokenCount` in both places, until alpha.140.)
+ */
+export function googleUsageTokens(u: GoogleUsageMetadata): NormalizedTokens {
+  const thinking = typeof u.thoughtsTokenCount === 'number' ? u.thoughtsTokenCount : undefined;
+  const tokens: NormalizedTokens = {
+    input: u.promptTokenCount ?? 0,
+    output: (u.candidatesTokenCount ?? 0) + (thinking ?? 0),
+    total: u.totalTokenCount ?? (u.promptTokenCount ?? 0) + (u.candidatesTokenCount ?? 0),
+    cached: u.cachedContentTokenCount,
+  };
+  if (thinking !== undefined) tokens.thinking = thinking;
+  return tokens;
+}
+
 /**
  * alpha.132 (R3c) — the prefix-check 400's sentence
  * (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking,
@@ -542,12 +572,7 @@ export async function streamGoogle(
   let text = '';
   let finishReason: string | undefined;
   let servedModel: string | undefined;
-  let usage: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-    cachedContentTokenCount?: number;
-  } = {};
+  let usage: GoogleUsageMetadata = {};
   const toolCalls: ToolCall[] = [];
   let streamError: Record<string, unknown> | undefined;
 
@@ -609,12 +634,7 @@ export async function streamGoogle(
     return classifyHttpError(Number.isFinite(code) && code >= 400 ? code : 500, streamError);
   }
 
-  const tokens: NormalizedTokens = {
-    input: usage.promptTokenCount ?? 0,
-    output: usage.candidatesTokenCount ?? 0,
-    total: usage.totalTokenCount ?? (usage.promptTokenCount ?? 0) + (usage.candidatesTokenCount ?? 0),
-    cached: usage.cachedContentTokenCount,
-  };
+  const tokens = googleUsageTokens(usage);
 
   const response: NormalizedResponse = {
     text,

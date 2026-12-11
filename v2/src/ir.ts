@@ -1355,10 +1355,23 @@ export interface SystemModelMessage {
  */
 export interface NormalizedTokens {
   input: number;
+  /**
+   * The output tokens the provider bills. alpha.140 — on the Google wire this is
+   * `candidatesTokenCount` plus `thoughtsTokenCount` (Google bills thinking at the output
+   * price); `thinking` says how many of them were thinking. (was: `candidatesTokenCount`
+   * alone, until alpha.140.) The answer's own tokens are `output - (thinking ?? 0)`.
+   */
   output: number;
   total: number;
   cached?: number;
   cacheCreated?: number;
+  /**
+   * alpha.140 — the thinking tokens inside `output`, where the wire reports them separately:
+   * Google's `usageMetadata.thoughtsTokenCount`. Absent when the response carries no such
+   * count (a model that did not think, or a wire this release does not read it from:
+   * Anthropic and the OpenAI-compatible wires are not changed).
+   */
+  thinking?: number;
 }
 
 /**
@@ -1613,12 +1626,15 @@ export interface CallOptions {
    * telemetry bug must never take down the call it is observing. It is a
    * notification, not a hook that can veto or alter the walk.
    *
-   * Typical use — emit a failure row per attempt so the corpus can contain
-   * failures at all:
-   *
-   *   call(ir, { onFailedAttempt: (a) => void recordOutcome({
-   *     ...base, success: false, errorType: a.errorCode, model: a.model,
-   *   }) })
+   * alpha.140 — `call()` records the attempts it walked itself, on its own
+   * row (`compile_outcomes.walked_attempts`, one entry per non-success
+   * attempt, the skipped ones included). This hook is for the consumer's own
+   * logs and metrics. An attempt carries no handle, so a `record()` made from
+   * here has none the library registered and is refused (no request is made;
+   * `onError` says so). (was: "Typical use — emit a failure row per attempt"
+   * with a `recordOutcome(...)` line, until alpha.140: that line wrote a
+   * quality verdict with no outcome, and a `record()` from the hook wrote a
+   * row the brain refuses for want of app, archetype, shape and learning key.)
    */
   onFailedAttempt?: (attempt: CallAttempt) => void;
 
@@ -1930,7 +1946,12 @@ export type FallbackReason =
   | 'provider_billing_exhausted';
 
 export interface CallResult {
-  /** Compile handle (still valid for record() if consumer wants to add oracle scores later). */
+  /**
+   * Compile handle: the key of the row `call()` wrote (`compile_outcomes.handle`). `call()` has already
+   * recorded on it, so a `record()` on it is refused with no request (alpha.140 R5: the registry is
+   * single-use). (was: "still valid for record() if consumer wants to add oracle scores later", until
+   * alpha.140: a second record() was sent without its four columns and the brain refused it.)
+   */
   handle: string;
   /** The model that ACTUALLY served the response (post-fallback). */
   actualModel: string;
@@ -2404,6 +2425,51 @@ export interface RecordInput {
   fellOverQuotaId?: string;
   /** KG-18 step 0 — fingerprint of the key the call was served with (never the key). */
   keyFingerprint?: string;
+  /**
+   * alpha.140 (migration 120, `compile_outcomes.walked_attempts`) — the attempts the call
+   * walked: one {@link WalkedAttempt} per non-success attempt, in the order they were made.
+   * `call()` sets it on every row it writes (`[]` when no attempt failed). Omit it on a
+   * consumer's own `record()` and the column stays null, which reads "not written by
+   * `call()`". A consumer that walks its own chain may pass its own entries under the same
+   * contract; each `error_message` is scrubbed and cut as `errorMessage` is, and only the
+   * fields of {@link WalkedAttempt} are written. A brain without migration 120 refuses a row
+   * that names the key.
+   */
+  walkedAttempts?: WalkedAttempt[];
+  /**
+   * alpha.140 (migration 120, `compile_outcomes.thinking_tokens`) — the thinking tokens
+   * inside `tokensOut`, where the wire reports them (`NormalizedTokens.thinking`; Google's
+   * `thoughtsTokenCount`). `call()` sets it on a Google row whose response carries the
+   * count; absent otherwise, and the key is then absent from the row.
+   */
+  thinkingTokens?: number;
+}
+
+/**
+ * alpha.140 — one walked attempt as it is written into `compile_outcomes.walked_attempts`
+ * (jsonb; one row per entry in the view `kgauto_walked_attempts_v`). Snake case because it is
+ * the stored shape. Never carries the attempt's `truncatedText` (model output).
+ */
+export interface WalkedAttempt {
+  model: string;
+  /** The profile's provider, else read from the id; absent when neither knows it. */
+  provider?: string;
+  status: 'retryable' | 'terminal';
+  error_code?: string;
+  /** The attempt's message through `scrubErrorMessage` (key-shaped runs redacted, at most 300 characters); absent when empty. */
+  error_message?: string;
+  /**
+   * False where no request left the process for this attempt: the `aborted` skip, the
+   * `*_inferred` skips, a compile error, an unreachable provider (no key). True otherwise.
+   */
+  reached: boolean;
+  fallback_class?: CallAttempt['fallbackClass'];
+  quota_id?: string;
+  same_model_retry?: boolean;
+  thinking_stripped_retry?: number;
+  /** Where the provider answered with usage on a failed attempt (a contract violation). */
+  tokens_in?: number;
+  tokens_out?: number;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
