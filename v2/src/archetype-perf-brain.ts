@@ -241,6 +241,41 @@ export const loadArchetypePerfNFromBrain = createBrainQueryCache<ArchetypePerfNM
 export const MEASURED_GROUNDING_MIN_N = 10;
 
 /**
+ * alpha.141 (filing 2026-12-13, R2) — the unit of `n`, by the source that fills it. A sentence that
+ * prints a count behind a score says it in that unit; no number moves.
+ *
+ *   - the app's own measured row (`source: 'measured'`, `kgauto_archetype_perf_measured.n`): distinct
+ *     requests since migration 121 (the writer's fire of 2026-12-11T21:40:48Z);
+ *   - the cross-app count (migration 050's view, every score whose source is not `'measured'`): calls
+ *     on the tuple in 90 days, any outcome, every app. A count this process did not read is no count
+ *     (`noCount`, Amendment A 7).
+ */
+export const MEASURED_ROW_N_UNIT = 'distinct requests';
+export const ROSTER_N_UNIT = 'calls in 90 days';
+
+/** alpha.141 (Amendment A 7) — what a sentence says in place of a count this process did not read. */
+export const NO_COUNT_PHRASE = 'no count held for this tuple in this process';
+
+/**
+ * alpha.141 (R2) — `n=<n> <unit>`, the unit read from the score's own source. A count this process did
+ * not read (`noCount`) is no count: {@link NO_COUNT_PHRASE}, never `n=0`.
+ */
+export function archetypePerfNPhrase(s: Pick<ArchetypePerfScoreResult, 'n' | 'source' | 'noCount'>): string {
+  if (s.noCount) return NO_COUNT_PHRASE;
+  return `n=${s.n} ${archetypePerfNUnit(s)}`;
+}
+
+/**
+ * alpha.141 (R2) — the unit alone, for a sentence that prints the number itself: distinct requests for
+ * the app's own measured row, calls in 90 days for every other score (its count is the cross-app
+ * view's); undefined when this process read no count.
+ */
+export function archetypePerfNUnit(s: Pick<ArchetypePerfScoreResult, 'source' | 'noCount'>): string | undefined {
+  if (s.noCount) return undefined;
+  return s.source === 'measured' ? MEASURED_ROW_N_UNIT : ROSTER_N_UNIT;
+}
+
+/**
  * alpha.21 — return shape for the extended {@link getArchetypePerfScore}.
  * Wraps the existing 0..10 score with:
  *
@@ -255,8 +290,10 @@ export interface ArchetypePerfScoreResult {
   /** 0..10 perf score. 5 = neutral default when no entry exists. */
   score: number;
   /**
-   * Brain row count backing this score. 0 when bundled (cold-start prior)
-   * or when the brain row didn't carry an `n` column.
+   * The count backing this score, in its source's unit (alpha.141): distinct requests on the app's
+   * own measured row (`source: 'measured'`); calls on the tuple in 90 days, across apps, on the
+   * roster (`source: 'curated'`). 0 when bundled (cold-start prior), with no row, or when the brain
+   * row didn't carry an `n` column.
    */
   n: number;
   /**
@@ -286,6 +323,12 @@ export interface ArchetypePerfScoreResult {
   evidenceSource?: string;
   /** alpha.128 — the app whose measured row this is (source `'measured'` only). */
   appId?: string;
+  /**
+   * alpha.141 (Amendment A 7) — set when this process read no count for the tuple from the brain (a
+   * cold process on the bundle, no row for the tuple, or a row whose `n` is not a number): `n` is
+   * then the 0 put in its place, not a count. Absent when a count was read, a read 0 included.
+   */
+  noCount?: true;
 }
 
 /**
@@ -329,7 +372,8 @@ export function getArchetypePerfScore(
   }
   const rosterScore = loadArchetypePerfFromBrain().get(modelId)?.[archetype];
   const score = rosterScore ?? 5;
-  const n = loadArchetypePerfNFromBrain().get(modelId)?.[archetype] ?? 0;
+  const nRead = loadArchetypePerfNFromBrain().get(modelId)?.[archetype];
+  const n = nRead ?? 0;
   const source = loadArchetypePerfSourceFromBrain().get(modelId)?.[archetype];
   // alpha.110 — measured = the SCORE was written by a measurement AND enough rows back it.
   // `n` alone is a call count (migration 050): it says the tuple was exercised, not that
@@ -338,5 +382,7 @@ export function getArchetypePerfScore(
     isMeasuredEvidenceSource(source) && n >= MEASURED_GROUNDING_MIN_N ? 'measured' : 'judgment';
   const out: ArchetypePerfScoreResult = { score, n, grounding, source: rosterScore === undefined ? 'default' : 'curated' };
   if (rosterScore !== undefined && typeof source === 'string' && source) out.evidenceSource = source;
+  // alpha.141 (Amendment A 7) — an unknown is not a zero: no count was read for the tuple.
+  if (nRead === undefined) out.noCount = true;
   return out;
 }

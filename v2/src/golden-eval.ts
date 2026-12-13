@@ -47,6 +47,7 @@ import { tryGetProfile, inferProviderFromId } from './profiles.js';
 import { _internal, servedModelDiffers } from './call.js';
 import { resolveOutputMode } from './dialect.js';
 import { countTokens } from './tokenizer.js';
+import { countedFacts, countedFactsNotes, type CaseFacts } from './golden-facts.js';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Per-archetype judge rubrics
@@ -119,15 +120,23 @@ export function rubricFor(archetype: string): string {
 // Pairwise judge prompt + verdict parsing (pure, exported for tests)
 // ─────────────────────────────────────────────────────────────────────────
 
-const INPUT_TRUNCATE_CHARS = 24_000;
-const OUTPUT_TRUNCATE_CHARS = 12_000;
+/**
+ * filing 2026-12-11 R2 — the longest judge prompt (the request and both answers,
+ * as `buildPairwiseJudgePrompt` composes it) a case is judged on. A case over it
+ * gets no judge call: it is excluded, named in the notes and counted in the
+ * attrition, never cut. The seat's bound, not a measurement: six times the longest
+ * request on record (91,862 characters, 2026-12-11), and under what the judge's
+ * context holds.
+ */
+export const JUDGE_PROMPT_CEILING_CHARS = 600_000;
 
 /**
- * alpha.139 (B4) — the judge's input with whether it was cut: `fullLength` is the
- * character count before the cut at `INPUT_TRUNCATE_CHARS`. The run names a cut
- * case in its notes.
+ * The judge's input, whole: the request's system sections and its current turn.
+ * `fullLength` is its length in characters. (was: cut at 24,000 characters with a
+ * `…[truncated]` suffix through brief 2, with a `cut` flag from alpha.139; filing
+ * 2026-12-11 R1 removed both: nothing read the flag once the cut was gone.)
  */
-export function composeJudgeInput(ir: PromptIR): { text: string; cut: boolean; fullLength: number } {
+export function composeJudgeInput(ir: PromptIR): { text: string; fullLength: number } {
   const sections = (ir.sections ?? [])
     .map((s) => s.text)
     .filter(Boolean)
@@ -140,12 +149,7 @@ export function composeJudgeInput(ir: PromptIR): { text: string; cut: boolean; f
   ]
     .filter(Boolean)
     .join('\n\n');
-  const cut = combined.length > INPUT_TRUNCATE_CHARS;
-  return {
-    text: cut ? `${combined.slice(0, INPUT_TRUNCATE_CHARS)}\n…[truncated]` : combined,
-    cut,
-    fullLength: combined.length,
-  };
+  return { text: combined, fullLength: combined.length };
 }
 
 /** Render the golden IR's request for the judge (system sections + user turn). */
@@ -155,11 +159,14 @@ export function renderIrForJudge(ir: PromptIR): string {
 
 /**
  * alpha.139 (B4) — the judge brief's version, written to every run's notes as
- * `judge-brief: 2`. Brief 2 adds the sentence that the request's own rules
- * outrank general style and the rubric; brief 1 is every run before it. A
- * measured row's pool may hold runs judged under both; they are not kept apart.
+ * `judge-brief: <n>`. Brief 3 is the first whose request is whole: the judge reads
+ * the whole request and both answers, uncut (filing 2026-12-11 R3). Brief 2 adds
+ * the sentence that the request's own rules outrank general style and the rubric,
+ * with the request cut at 24,000 characters and each answer at 12,000; brief 1 is
+ * every run before it. A measured row's pool may hold runs judged under all three;
+ * they are not kept apart. (was: 2, until filing 2026-12-11.)
  */
-export const JUDGE_BRIEF_VERSION = 2;
+export const JUDGE_BRIEF_VERSION = 3;
 
 /** alpha.139 (B4) — the sentence brief 2 adds, placed before the rubric. */
 export const JUDGE_REQUEST_RULES_SENTENCE =
@@ -171,10 +178,6 @@ export function buildPairwiseJudgePrompt(args: {
   outputA: string;
   outputB: string;
 }): string {
-  const clip = (s: string): string =>
-    s.length > OUTPUT_TRUNCATE_CHARS
-      ? `${s.slice(0, OUTPUT_TRUNCATE_CHARS)}\n…[truncated]`
-      : s;
   return `You are a strict pairwise judge comparing two AI responses to the SAME request.
 
 The request (archetype: ${args.archetype}):
@@ -184,12 +187,12 @@ ${args.renderedInput}
 
 Response A:
 <response_a>
-${clip(args.outputA)}
+${args.outputA}
 </response_a>
 
 Response B:
 <response_b>
-${clip(args.outputB)}
+${args.outputB}
 </response_b>
 
 ${JUDGE_REQUEST_RULES_SENTENCE}
@@ -424,7 +427,9 @@ export type GoldenExclusionKind =
   | 'served-by-another-model'
   | 'incumbent-failed'
   | 'tool-answering'
-  | 'judge-failed';
+  | 'judge-failed'
+  /** filing 2026-12-11 R2 — the judge prompt is over `JUDGE_PROMPT_CEILING_CHARS`; no judge call. */
+  | 'judge-prompt-over-ceiling';
 
 /** filing 2026-12-04 R1 — the run's exclusions counted by kind (a kind with no case is absent). */
 export function countExclusions(cases: GoldenEvalCase[]): Partial<Record<GoldenExclusionKind, number>> {
@@ -547,14 +552,19 @@ export interface CompositionCaseInput {
 }
 
 /**
- * alpha.139 (B1) — the pure composition of a run's judged cases, given the
- * newest outcome row's `source` by handle (a handle absent from the map has
- * no outcome row). See `GoldenRunComposition` for the definition.
+ * The 2026-12-11 filing (a measured row counts distinct prompts), R4 — the run's
+ * composition AND each case's named-test mark, from ONE pass over the cases:
+ * `marks[i]` is the decision that put case `i` in `nNamedTest` (true) or in the
+ * real tallies (false), so the run's totals and the case rows' `named_test`
+ * (migration 121) are two writes of one decision, never a second rule. A case
+ * whose verdict is outside the three words is in neither and its mark is false
+ * here; such a run is not recorded, and `recordableComposition` then marks
+ * every case null.
  */
-export function computeRunComposition(
+export function runCompositionAndMarks(
   cases: CompositionCaseInput[],
   sourceByHandle: ReadonlyMap<string, string | null>,
-): GoldenRunComposition {
+): { composition: GoldenRunComposition; marks: boolean[] } {
   let nNamedTest = 0;
   let nNoHandle = 0;
   let organicWins = 0;
@@ -562,15 +572,18 @@ export function computeRunComposition(
   let organicLosses = 0;
   let nOtherVerdict = 0;
   const prompts = new Set<string>();
+  const marks: boolean[] = [];
   for (const c of cases) {
     prompts.add(c.promptHash);
-    if (c.verdict !== null && !(COMPOSITION_VERDICTS as readonly string[]).includes(c.verdict)) {
-      nOtherVerdict += 1;
-      continue;
-    }
     const handle = c.outcomeHandle ?? null;
     const known = handle !== null && sourceByHandle.has(handle);
     const named = known && sourceByHandle.get(handle!) != null;
+    if (c.verdict !== null && !(COMPOSITION_VERDICTS as readonly string[]).includes(c.verdict)) {
+      nOtherVerdict += 1;
+      marks.push(false);
+      continue;
+    }
+    marks.push(named);
     if (named) {
       nNamedTest += 1;
       continue;
@@ -581,15 +594,32 @@ export function computeRunComposition(
     else organicLosses += 1; // 'current-better' or null (a floor violation)
   }
   return {
-    nCases: cases.length,
-    nNamedTest,
-    nDistinctPrompts: prompts.size,
-    nNoHandle,
-    organicWins,
-    organicTies,
-    organicLosses,
-    nOtherVerdict,
+    composition: {
+      nCases: cases.length,
+      nNamedTest,
+      nDistinctPrompts: prompts.size,
+      nNoHandle,
+      organicWins,
+      organicTies,
+      organicLosses,
+      nOtherVerdict,
+    },
+    marks,
   };
+}
+
+/**
+ * alpha.139 (B1) — the pure composition of a run's judged cases, given the
+ * newest outcome row's `source` by handle (a handle absent from the map has
+ * no outcome row). See `GoldenRunComposition` for the definition. The
+ * 2026-12-11 filing: computed by `runCompositionAndMarks`, the one pass that
+ * also gives each case's mark.
+ */
+export function computeRunComposition(
+  cases: CompositionCaseInput[],
+  sourceByHandle: ReadonlyMap<string, string | null>,
+): GoldenRunComposition {
+  return runCompositionAndMarks(cases, sourceByHandle).composition;
 }
 
 /**
@@ -598,21 +628,27 @@ export function computeRunComposition(
  * words is not recorded: its real tallies plus `nNamedTest` would not sum to
  * `nCases`, and migration 114's backfill leaves such a run null by the same
  * rule. The runner calls this, never `computeRunComposition` alone.
+ *
+ * The 2026-12-11 filing, R4: `marks` are the case rows' `named_test`, aligned
+ * with `cases` — the same pass's decisions when the composition is recorded,
+ * and null for every case when it is not (a case is never marked where the
+ * run's totals are not written).
  */
 export function recordableComposition(
   cases: CompositionCaseInput[],
   sourceByHandle: ReadonlyMap<string, string | null>,
-): { composition: GoldenRunComposition | null; note: string | null } {
-  const composition = computeRunComposition(cases, sourceByHandle);
+): { composition: GoldenRunComposition | null; note: string | null; marks: Array<boolean | null> } {
+  const { composition, marks } = runCompositionAndMarks(cases, sourceByHandle);
   if (composition.nOtherVerdict > 0) {
     return {
       composition: null,
       note:
         `composition not recorded: ${composition.nOtherVerdict} case(s) carry a verdict outside ` +
         `${COMPOSITION_VERDICTS.join(' / ')} — n_named_test, n_distinct_prompts and organic_wins/ties/losses written null`,
+      marks: cases.map(() => null),
     };
   }
-  return { composition, note: null };
+  return { composition, note: null, marks };
 }
 
 /** alpha.139 (B1) — handles per lookup request: keeps the URL well under 2,000 characters. */
@@ -753,6 +789,105 @@ function hashForGolden(s: string): string {
     h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   }
   return `g${h.toString(36)}`;
+}
+
+/**
+ * The 2026-12-11 filing, R9 — a canonical JSON form: object keys sorted at every depth, arrays in order,
+ * an `undefined` (or a function) dropped from an object and written null inside an array (JSON's own
+ * rule), a non-finite number written null. Two IRs that differ only in key order serialise alike.
+ */
+function canonicalJson(v: unknown): string {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'number') return Number.isFinite(v) ? JSON.stringify(v) : 'null';
+  if (typeof v === 'string' || typeof v === 'boolean') return JSON.stringify(v);
+  if (typeof v === 'bigint') return JSON.stringify(v.toString());
+  if (typeof v === 'function' || typeof v === 'symbol') return 'null';
+  const withJson = v as { toJSON?: () => unknown };
+  if (typeof withJson.toJSON === 'function') return canonicalJson(withJson.toJSON());
+  if (Array.isArray(v)) return `[${v.map((x) => canonicalJson(x)).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o)
+    .filter((k) => o[k] !== undefined && typeof o[k] !== 'function' && typeof o[k] !== 'symbol')
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(',')}}`;
+}
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/**
+ * SHA-256 of a string's UTF-8 bytes, hex. Written here, synchronous and in plain JavaScript, so the library
+ * runs on every runtime it runs on today (it imports no `node:crypto`; glassbox-routes/auth.ts holds the same
+ * line). Held equal to node:crypto's digest by tests/golden-eval.test.ts.
+ */
+function sha256Hex(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  const bitLen = bytes.length * 8;
+  const padded = new Uint8Array((((bytes.length + 9 + 63) >> 6) << 6));
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padded.length - 8, Math.floor(bitLen / 0x100000000));
+  view.setUint32(padded.length - 4, bitLen >>> 0);
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < padded.length; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15]!, b = w[i - 2]!;
+      const s0 = rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3);
+      const s1 = rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10);
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+    }
+    let a = h[0]!, b = h[1]!, c = h[2]!, d = h[3]!, e = h[4]!, f = h[5]!, g = h[6]!, k = h[7]!;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (k + S1 + ch + SHA256_K[i]! + w[i]!) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      k = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0]! + a) >>> 0; h[1] = (h[1]! + b) >>> 0; h[2] = (h[2]! + c) >>> 0; h[3] = (h[3]! + d) >>> 0;
+    h[4] = (h[4]! + e) >>> 0; h[5] = (h[5]! + f) >>> 0; h[6] = (h[6]! + g) >>> 0; h[7] = (h[7]! + k) >>> 0;
+  }
+  return [...h].map((x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+/**
+ * The 2026-12-11 filing, R9 — what the model was given to read, as one hash: sha256 (hex) over the canonical
+ * JSON of `{ sections, history, currentTurn, tools }`, each as it stands in the IR, except that a top-level
+ * field that is missing, null or an empty array counts as null (the model reads the same nothing in all three;
+ * the second mend). Nothing deeper is normalised. Not `models`, `constraints`, `intent`, `appId` or
+ * `historyCachePolicy`: a request replayed on another model, or declared with another intent, is the same
+ * request. The one definition: the harness writes it on each case row (`probe_outcomes.request_hash`,
+ * migration 121) and backfill-case-marks.mjs computes the past's from the stored IR with this same function.
+ */
+export function requestHashForGolden(
+  ir: Pick<PromptIR, 'sections' | 'history' | 'currentTurn' | 'tools'> | null | undefined,
+): string {
+  const top = (v: unknown): unknown =>
+    v === undefined || v === null || (Array.isArray(v) && v.length === 0) ? null : v;
+  const read = {
+    sections: top(ir?.sections),
+    history: top(ir?.history),
+    currentTurn: top(ir?.currentTurn),
+    tools: top(ir?.tools),
+  };
+  return sha256Hex(canonicalJson(read));
 }
 
 /**
@@ -1582,12 +1717,30 @@ export async function runGoldenEval(
 
     // Pairwise judge, both orders. Run 1: A=incumbent, B=candidate.
     // Run 2 swaps; its verdict is un-swapped back to incumbent/candidate terms.
-    // alpha.139 (B4) — a case whose input the judge saw cut is named in the notes.
+    // filing 2026-12-11 R1/R2 — the judge reads the request and both answers whole.
+    // A case whose judge prompt is over the ceiling gets no judge call: it is
+    // excluded, named in the notes and counted in the attrition, never cut. Both
+    // orders compose the same characters, so one length decides for both.
     const judgeInput = composeJudgeInput(row.ir);
-    if (judgeInput.cut) {
-      notes.push(
-        `case #${row.id}: judge input cut at ${INPUT_TRUNCATE_CHARS} of ${judgeInput.fullLength} characters`,
-      );
+    const judgePromptLength = buildPairwiseJudgePrompt({
+      archetype: opts.archetype,
+      renderedInput: judgeInput.text,
+      outputA: inc.text,
+      outputB: cand.text,
+    }).length;
+    if (judgePromptLength > JUDGE_PROMPT_CEILING_CHARS) {
+      const why = `judge prompt of ${judgePromptLength} characters is over the ceiling of ${JUDGE_PROMPT_CEILING_CHARS}; not judged`;
+      cases.push({
+        goldenIrId: row.id,
+        verdict: 'inconclusive',
+        floorViolations: [],
+        incumbent: incumbentLeg,
+        candidate: { latencyMs: cand.latencyMs, tokensIn: cand.tokensIn, tokensOut: cand.tokensOut, text: cand.text },
+        excludedReason: why,
+        excludedKind: 'judge-prompt-over-ceiling',
+      });
+      notes.push(`case #${row.id}: ${why}`);
+      continue;
     }
     const [order1, order2] = await Promise.all([
       judgeOnce(judgeInput.text, inc.text, cand.text),
@@ -1673,6 +1826,13 @@ export async function runGoldenEval(
     const turn = typeof g?.ir.currentTurn?.content === 'string' ? g.ir.currentTurn.content : '';
     return hashForGolden(turn);
   };
+  // The 2026-12-11 filing, R9 — what the model read: the golden row's IR as the incumbent replays it (the
+  // model swapped, which the hash leaves out), the same IR the backfill hashes for a past case. Null only
+  // when the golden row is not in hand (never, for an evaluable case).
+  const requestHashOf = (goldenIrId: number): string | null => {
+    const g = goldenById.get(goldenIrId);
+    return g ? requestHashForGolden(g.ir) : null;
+  };
   const compositionInputs: CompositionCaseInput[] = evaluable.map((c) => ({
     outcomeHandle: goldenById.get(c.goldenIrId)?.outcome_handle ?? null,
     promptHash: promptHashOf(c.goldenIrId),
@@ -1682,9 +1842,14 @@ export async function runGoldenEval(
     .map((c) => c.outcomeHandle)
     .filter((h): h is string => typeof h === 'string' && h.length > 0);
   let composition: GoldenRunComposition | null;
+  // The 2026-12-11 filing, R4 — each evaluable case's named_test, from the same
+  // pass that makes the run's totals; null for every case while the
+  // composition is not recorded (a failed lookup included).
+  let caseMarks: Array<boolean | null> = evaluable.map(() => null);
   const recordable = (sourceByHandle: ReadonlyMap<string, string | null>): GoldenRunComposition | null => {
     const r = recordableComposition(compositionInputs, sourceByHandle);
     if (r.note) notes.push(r.note);
+    caseMarks = r.marks;
     return r.composition;
   };
   if (caseHandles.length === 0) {
@@ -1705,6 +1870,20 @@ export async function runGoldenEval(
       );
     }
   }
+
+  // The counted-facts filing of 2026-12-11 (R2, R3, R4; A2, A5, A6, A8) — numbers counted from
+  // both whole answers of each judged case and the request's stated length, made AFTER every
+  // verdict and every floor: nothing above reads them. They go to the case row's `facts` (null
+  // where no rule set applies to either answer) and, as tallies, to the notes. Aligned with
+  // `evaluable` index for index, as `caseMarks` is.
+  const caseFacts: CaseFacts[] = evaluable.map((c) => {
+    const ir = goldenById.get(c.goldenIrId)?.ir;
+    return {
+      current: ir && c.incumbent ? countedFacts(ir, c.incumbent.text) : null,
+      candidate: ir && c.candidate ? countedFacts(ir, c.candidate.text) : null,
+    };
+  });
+  notes.push(...countedFactsNotes(caseFacts));
 
   // alpha.102 — attrition guard. A verdict computed over a MINORITY of the
   // golden set is not a verdict about the surface: run #21 (2026-09-01)
@@ -1863,9 +2042,10 @@ export async function runGoldenEval(
     }
   }
 
-  const caseRows = cases
-    .filter((c) => !c.excludedReason)
-    .map((c) => {
+  // `evaluable` is the list `compositionInputs` and `caseMarks` were built from,
+  // index for index (the 2026-12-11 filing, R4: one decision, two writes).
+  const caseRows = evaluable
+    .map((c, i) => {
       return {
         app_id: opts.appId,
         intent_archetype: opts.archetype,
@@ -1897,18 +2077,72 @@ export async function runGoldenEval(
           : null,
         golden_run_id: result.runId ?? null,
         golden_ir_id: c.goldenIrId,
+        // The 2026-12-11 filing, R4 (migration 121): whether the case named
+        // itself a test, by the decision that made organic_* and n_named_test.
+        named_test: caseMarks[i] ?? null,
+        // The 2026-12-11 filing, R9 (migration 121): what the model read, hashed.
+        request_hash: requestHashOf(c.goldenIrId),
+        // The counted-facts filing (R2, A8; migration 122): the seven counted keys of each answer, or
+        // null where neither answer has the stamped-highlights shape. Numbers only, no text.
+        facts: caseFacts[i]!.current || caseFacts[i]!.candidate ? caseFacts[i] : null,
       };
     });
   if (caseRows.length > 0) {
-    const casesRes = await fetchFn(rest('probe_outcomes'), {
-      method: 'POST',
-      headers: { ...restHeaders, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify(caseRows),
-    });
-    if (!casesRes.ok) {
-      notes.push(
-        `case-row write failed (${casesRes.status}): ${await casesRes.text().catch(() => '<no body>')}`,
+    const postCases = (rows: Array<Record<string, unknown>>) =>
+      fetchFn(rest('probe_outcomes'), {
+        method: 'POST',
+        headers: { ...restHeaders, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify(rows),
+      });
+    // The 2026-12-11 filing (R4, R9) — a brain without migration 121 rejects a
+    // new column by name (PostgREST names the first column it cannot find). The
+    // case rows are then written without the column(s) the brain named, and
+    // only those, one retry per column named; the run says so only when the
+    // write that follows returns ok. Only PostgREST's missing-column refusal
+    // counts (code PGRST204 naming the column, or its message "Could not find
+    // the '<col>' column"): a 400 that mentions a column for another reason (a
+    // type error, a check), a 400 naming neither column, or any other failure,
+    // is not retried and is reported as it came. The backfill marks and hashes
+    // the rows once 121 is applied. The counted-facts filing adds `facts` (migration 122) on the same
+    // path: a brain without 122 gets the case rows without it, and the run says so once; the past is
+    // not backfilled (the whole answers exist only while a run is in memory).
+    const NEW_CASE_COLUMNS = ['named_test', 'request_hash', 'facts'] as const;
+    const MIGRATION_OF: Record<(typeof NEW_CASE_COLUMNS)[number], number> = {
+      named_test: 121,
+      request_hash: 121,
+      facts: 122,
+    };
+    const refusesMissing = (text: string, col: string): boolean =>
+      text.includes(`Could not find the '${col}' column`) ||
+      (/"code"\s*:\s*"PGRST204"/.test(text) && new RegExp(`\\b${col}\\b`).test(text));
+    const dropped: Array<(typeof NEW_CASE_COLUMNS)[number]> = [];
+    let casesRes = await postCases(caseRows);
+    while (!casesRes.ok) {
+      const failText = await casesRes.text().catch(() => '<no body>');
+      const named =
+        casesRes.status === 400
+          ? NEW_CASE_COLUMNS.filter((col) => !dropped.includes(col) && refusesMissing(failText, col))
+          : [];
+      if (named.length === 0) {
+        notes.push(`case-row write failed (${casesRes.status}): ${failText}`);
+        break;
+      }
+      dropped.push(...named);
+      casesRes = await postCases(
+        caseRows.map((r) => {
+          const without: Record<string, unknown> = { ...r };
+          for (const col of dropped) delete without[col];
+          return without;
+        }),
       );
+      if (casesRes.ok) {
+        const migrations = [...new Set(dropped.map((col) => MIGRATION_OF[col]))].sort((a, b) => a - b);
+        const which =
+          migrations.length === 1 ? `migration ${migrations[0]}` : `migrations ${migrations.join(' and ')}`;
+        notes.push(
+          `case columns absent on the brain (${which} not applied): the case rows were written without ${dropped.join(' and ')}`,
+        );
+      }
     }
   }
 

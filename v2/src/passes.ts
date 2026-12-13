@@ -786,8 +786,15 @@ export interface ScoreTargetsOptions {
    * (6, alpha.97: unknown must not reduce).
    */
   archetypePerfOf?: (modelId: string) => number | undefined;
-  /** alpha.110 — the row count behind a measured score, for the mutation text ("perf 5 on 41 rows"). Undefined when unmeasured. */
+  /** alpha.110 — the count behind a measured score, for the mutation text ("perf 5 (n=41 distinct requests)"). Undefined when unmeasured. */
   archetypePerfNOf?: (modelId: string) => number | undefined;
+  /**
+   * alpha.141 (filing 2026-12-13, R2) — the unit of that count, read from the source that filled it
+   * (`archetypePerfNUnit` in archetype-perf-brain.ts: distinct requests for the app's own measured row,
+   * calls in 90 days for the cross-app roster). Without it the text prints `n=<n>` and names no unit,
+   * never a guessed one.
+   */
+  archetypePerfNUnitOf?: (modelId: string) => string | undefined;
 }
 
 /**
@@ -1290,6 +1297,7 @@ export function passScoreTargets(
 
     if (belowMeasuredFloor) {
       const n = opts.archetypePerfNOf?.(modelId);
+      const unit = n !== undefined ? opts.archetypePerfNUnitOf?.(modelId) : undefined;
       policyMutations.push({
         id: `floor-unfit-measured-${modelId}`,
         source: 'quality_gate',
@@ -1299,7 +1307,7 @@ export function passScoreTargets(
         rankAfter: rank,
         description:
           `Model ${modelId} is below the quality floor for archetype '${ir.intent.archetype}' by MEASURED evidence — ` +
-          `archetype performance ${measuredPerf}${n !== undefined ? ` on ${n} rows` : ''} < floor ${ARCHETYPE_PERF_FLOOR}. ` +
+          `archetype performance ${measuredPerf}${n !== undefined ? ` (n=${n}${unit ? ` ${unit}` : ''})` : ''} < floor ${ARCHETYPE_PERF_FLOOR}. ` +
           `Rank ${(rank + floorPenalty).toFixed(2)} → ${rank.toFixed(2)} (−${floorPenalty.toFixed(2)}). ` +
           `Unfit for leadership; retained as graceful fallback only (alpha.110 floor-gated ranking, option 2: fit needs measured evidence).`,
       });
@@ -1526,7 +1534,11 @@ export function passScoreTargets(
     const byRank = compareByRankThenCallerOrder(modelIds);
     const byRankBefore = [...measuredFit].sort(byRank).map((s) => s.modelId);
     const nOf = (id: string) => measuredN.get(id);
-    const nText = (id: string) => (nOf(id) !== undefined ? `, n=${nOf(id)}` : '');
+    const nText = (id: string) => {
+      if (nOf(id) === undefined) return '';
+      const unit = opts.archetypePerfNUnitOf?.(id);
+      return `, n=${nOf(id)}${unit ? ` ${unit}` : ''}`;
+    };
     ordered.forEach((s, i) => {
       s.rank = top - i * MEASURED_FIT_ORDINAL_STEP + boost(s);
     });

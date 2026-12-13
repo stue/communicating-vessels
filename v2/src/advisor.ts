@@ -36,7 +36,15 @@ import type { ModelProfile } from './profiles.js';
 import { resolveModelAlias, priceAtInput } from './profiles.js';
 import { canonicalPolicySet, policySetHas } from './policy-match.js';
 import type { IntentArchetypeName } from './dialect.js';
-import { getArchetypePerfScore } from './archetype-perf-brain.js';
+import {
+  getArchetypePerfScore,
+  archetypePerfNPhrase,
+  isMeasuredEvidenceSource,
+  MEASURED_GROUNDING_MIN_N,
+  MEASURED_ROW_N_UNIT,
+  ROSTER_N_UNIT,
+  NO_COUNT_PHRASE,
+} from './archetype-perf-brain.js';
 import { getEffectivePrice, type EffectivePriceRow } from './effective-price-brain.js';
 import { isBrainQueryActiveFor } from './brain-query.js';
 import { getModelCompatibility, ARCHETYPE_FLOOR_DEFAULT } from './compatibility.js';
@@ -122,8 +130,9 @@ function blendedAt(ir: PromptIR, phase2: RunAdvisorPhase2Context | undefined, p:
  * sentence of 2026-11-05 compared a measured 7 anchored on its own incumbent with
  * a curated 5 and claimed the cheaper model matched or beat the target; tt-intelligence read
  * both numbers off run #47). The forms:
- *   `<id> 7 measured on <app> against <incumbent> (<score>), run golden-eval:47, n=30`
- *   `<id> 8 measured across apps (golden-eval:12, n=50)`   — a roster row a measurement wrote
+ *   `<id> 7 measured on <app> against <incumbent> (<score>), run golden-eval:47, n=30 distinct requests`
+ *   `<id> 8 measured across apps (golden-eval:12, n=50 calls in 90 days)`   — a roster row a measurement wrote
+ * (alpha.141 R2: `n` is said in its source's unit, `archetypePerfNPhrase`.)
  *   `<id> 5 curated`                                      — the cross-app judgment roster / bundle
  *   `<id> 5 default (no row)`                             — the neutral 5
  */
@@ -131,17 +140,17 @@ function perfPhrase(id: string, s: ReturnType<typeof getArchetypePerfScore>): st
   if (s.source === 'measured') {
     // 2026-11-27 filing, R8 — a ruler that was itself a judgment is said as one.
     if (s.incumbentGrounding === 'judgment' && s.incumbentModel !== undefined) {
-      return `${id} ${s.score} measured (against ${s.incumbentModel}, a judgment ${s.incumbentScore ?? 'of unknown score'}) on ${s.appId ?? 'this app'}, run ${s.evidenceSource ?? 'unknown'}, n=${s.n}`;
+      return `${id} ${s.score} measured (against ${s.incumbentModel}, a judgment ${s.incumbentScore ?? 'of unknown score'}) on ${s.appId ?? 'this app'}, run ${s.evidenceSource ?? 'unknown'}, ${archetypePerfNPhrase(s)}`;
     }
     const against =
       s.incumbentModel !== undefined
         ? ` against ${s.incumbentModel}${s.incumbentScore !== undefined ? ` (${s.incumbentScore})` : ''}`
         : ' against an incumbent the row does not name';
-    return `${id} ${s.score} measured on ${s.appId ?? 'this app'}${against}, run ${s.evidenceSource ?? 'unknown'}, n=${s.n}`;
+    return `${id} ${s.score} measured on ${s.appId ?? 'this app'}${against}, run ${s.evidenceSource ?? 'unknown'}, ${archetypePerfNPhrase(s)}`;
   }
   if (s.source === 'curated') {
     return s.grounding === 'measured'
-      ? `${id} ${s.score} measured across apps (${s.evidenceSource ?? 'no evidence source'}, n=${s.n})`
+      ? `${id} ${s.score} measured across apps (${s.evidenceSource ?? 'no evidence source'}, ${archetypePerfNPhrase(s)})`
       : `${id} ${s.score} curated`;
   }
   return `${id} ${s.score} default (no row)`;
@@ -1080,7 +1089,7 @@ function detectCostMismatchedArchetype(
       : `archetypePerf.${archetype}=${chosenScore.score}`;
   const altGrounding =
     bestAlt.score.grounding === 'measured'
-      ? `archetypePerf.${archetype}=${bestAlt.score.score}, measured, n=${bestAlt.score.n}`
+      ? `archetypePerf.${archetype}=${bestAlt.score.score}, measured, ${archetypePerfNPhrase(bestAlt.score)}`
       : `archetypePerf.${archetype}=${bestAlt.score.score}, judgment`;
 
   return [
@@ -1115,12 +1124,13 @@ function detectCostMismatchedArchetype(
  * Fires when: the chosen model's archetype perf is `judgment`-grounded
  * AND brain-query mode is active for the `kgauto_archetype_perf` table.
  *
- * Why: if the consumer has wired brain-query (so measurements WOULD
- * accumulate) but the chosen (model, archetype) tuple still resolves to a
- * judgment-only score, it means either (a) the consumer's traffic hasn't
- * reached the n>=10 floor for this tuple yet, or (b) the brain isn't
- * actually persisting outcomes from this consumer. Either way, surfaces
- * the gap so the consumer can verify their brain wiring.
+ * Why: if the consumer has wired brain-query but the chosen (model, archetype)
+ * tuple still resolves to a judgment-only score, the sentence says which of
+ * the three cases it is (alpha.141, Amendment A 5 and 7): this process read no
+ * count for the tuple; the cross-app count is under MEASURED_GROUNDING_MIN_N;
+ * or the count clears it and the score is a judgment because of its source.
+ * It never says a count is low where it is not, and never that a score is
+ * promoted on its own (automatic promotion is archived since 2026-11-24).
  *
  * Informational-only. Doesn't propose a swap. recommendationType:
  * 'prompt-fix' (the fix is consumer-side — verify brain query + outcome
@@ -1144,13 +1154,57 @@ function detectModelStaleEvidence(
 
   if (chosen.grounding !== 'judgment') return [];
 
+  // alpha.141 (Amendment A 5, 7) — the sentence is written from the case that fired it. A judgment
+  // grounding is never the app's own measured row (that one is measured at the floor of ten), so the
+  // count here is the cross-app one, read or not read.
+  const head = `Model-stale-evidence: target=${profile.id} archetype=${archetype} is judgment-grounded despite brain-query mode being active`;
+  const sourceIsMeasurement = isMeasuredEvidenceSource(chosen.evidenceSource);
+  const named = chosen.evidenceSource ?? 'none named';
+  const sourceClause =
+    chosen.evidenceSource !== undefined
+      ? `its score's source is ${chosen.evidenceSource}, a judgment, not a measurement`
+      : chosen.source === 'default'
+        ? 'it has no score row (the neutral 5), a judgment, not a measurement'
+        : "its score names no source (the bundled profile's, or a row with no evidence source), a judgment, not a measurement";
+  const counted = `${archetypePerfNPhrase(chosen)} on this tuple across all consumers`;
+  const nothingOnItsOwn =
+    ` The score becomes measured for this app when a golden run writes a measured row for it (${MEASURED_GROUNDING_MIN_N} or more ${MEASURED_ROW_N_UNIT}); ` +
+    'nothing promotes a score on its own.';
+  let message: string;
+  let suggestion: string;
+  if (chosen.noCount) {
+    message =
+      `${head}: ${NO_COUNT_PHRASE} (none was read from the brain: a cold process on the bundle, no row for the tuple, or a row that holds no count)` +
+      `${sourceIsMeasurement ? '' : `; ${sourceClause}`}. Routing for this slot rests on a judgment score.`;
+    suggestion =
+      // Amendment C 2: the count is said in the CHANGELOG's words, with no migration number.
+      "This process read no count for the tuple: verify that brain-query reaches kgauto's count of calls on this model " +
+      'and archetype, from every app, in the last 90 days, and that `record()` is called on every call() outcome.' + nothingOnItsOwn;
+  } else if (chosen.n < MEASURED_GROUNDING_MIN_N) {
+    message =
+      `${head}: ${counted}, under the ${MEASURED_GROUNDING_MIN_N} a measured grounding needs` +
+      `${sourceIsMeasurement ? '' : `, and ${sourceClause}`}. Routing for this slot rests on a judgment score.`;
+    suggestion =
+      "Verify that `record()` is called on every call() outcome: the count is kgauto's count of calls on this model and " +
+      'archetype, from every app, in the last 90 days. ' +
+      // Amendment B 3: where the source is itself a measurement, the suggestion ends on what is true
+      // of this case alone; the closing sentence of the other cases is not printed here.
+      (sourceIsMeasurement
+        ? `The cross-app score's own source (${named}) is a measurement, and it reads as measured once ${MEASURED_GROUNDING_MIN_N} or more ${ROSTER_N_UNIT} are counted; no golden run is needed for it.`
+        : 'More calls alone do not make it measured: its source is a judgment.' + nothingOnItsOwn);
+  } else {
+    message = `${head} because of its source: ${sourceClause} (${counted}). Routing for this slot rests on a judgment score.`;
+    suggestion =
+      `More calls do not change this: the count already clears ${MEASURED_GROUNDING_MIN_N}, and the score is a judgment because of its source.` +
+      nothingOnItsOwn;
+  }
+
   return [
     {
       level: 'info',
       code: 'model-stale-evidence',
-      message: `Model-stale-evidence: target=${profile.id} archetype=${archetype} is judgment-grounded (n=${chosen.n}, cross-app 90d window) despite brain-query mode being active. Fewer than 10 outcomes back this (model, archetype) tuple across ALL consumers — routing decisions remain pre-measured for this slot.`,
-      suggestion:
-        'Verify that `record()` is being called on every call() outcome. Counts are cross-app (migration 050 view): once ANY consumers accumulate n>=10 rows on this tuple, the score promotes from judgment to measured automatically within the 5-min SWR window. (Before alpha.78 this promotion was advertised but had no implementing mechanism — n was never populated; if this advisory has been firing for weeks at n=0 despite real traffic, bump to >=alpha.78 and it will clear on its own.)',
+      message,
+      suggestion,
       recommendationType: 'prompt-fix',
       docsUrl:
         'https://github.com/stue/communicating-vessels/blob/main/v2/README.md#structured-advisories-api-alpha29',
@@ -1246,7 +1300,7 @@ function detectTierDown(
       // alpha.128 — each score is printed with its grounding; the sentence no longer
       // claims a quality relation the two numbers were never measured to support.
       message: `Tier-down: target=${profile.id} selected for ${archetype}. archetypePerf.${archetype}: ${perfPhrase(bestAlt.id, bestAlt.score)}; ${perfPhrase(profile.id, chosenScore)}.${rulerClause(bestAlt.id, bestAlt.score, profile.id)} ${bestAlt.id} is at ${pricePer1mAt(phase2, bestAlt.profile)} per 1M vs ${pricePer1mAt(phase2, profile)} at this call's input — a tier-down opportunity on a measured score.${effectivePriceClause(ir.appId, archetype, bestAlt, profile)}`,
-      suggestion: `Move \`${bestAlt.id}\` to primary for this archetype. The brain has n=${bestAlt.score.n} measured outcomes backing the recommendation; this is data, not opinion. If posture='locked' is required (compliance/brand promise), set it explicitly to silence this rule.`,
+      suggestion: `Move \`${bestAlt.id}\` to primary for this archetype. The brain has a measured score for it, with ${archetypePerfNPhrase(bestAlt.score)}${bestAlt.score.source === 'measured' ? ` on ${bestAlt.score.appId ?? 'this app'}` : ' across apps'}; this is data, not opinion. If posture='locked' is required (compliance/brand promise), set it explicitly to silence this rule.`,
       recommendationType: 'tier-down',
       recommendedModels: [bestAlt.id],
       docsUrl:

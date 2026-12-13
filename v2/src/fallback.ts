@@ -64,7 +64,7 @@ import {
   type ModelProfile,
 } from './profiles.js';
 import { canonicalPolicySet, isProviderBlocked, policySetHas } from './policy-match.js';
-import { getArchetypePerfScore, type ArchetypePerfScoreResult } from './archetype-perf-brain.js';
+import { getArchetypePerfScore, archetypePerfNPhrase, type ArchetypePerfScoreResult } from './archetype-perf-brain.js';
 import { ARCHETYPE_FLOOR_DEFAULT } from './compatibility.js';
 
 /**
@@ -279,9 +279,9 @@ export const estimateChainCostUsd = estimateModelCostUsd;
 /**
  * The grounding word for one scorer answer, said the way the advisor's
  * tier-down sentence says a score (alpha.128): `measured on <app>, run
- * <evidence_source>, n=<n>` for the app's own row, `measured across apps
- * (<evidence_source>, n=<n>)` for a fleet row a measurement wrote, `judgment`
- * otherwise. When the measured row's ruler was itself a judgment
+ * <evidence_source>, n=<n> distinct requests` for the app's own row, `measured across apps
+ * (<evidence_source>, n=<n> calls in 90 days)` for a fleet row a measurement wrote (the unit
+ * by the count's source, alpha.141), `judgment` otherwise. When the measured row's ruler was itself a judgment
  * (`incumbent_grounding = 'judgment'`), the word says so:
  * `measured (against <incumbent>, a judgment <incumbent_score>) on <app>, …`.
  * Nothing ranks by the word.
@@ -293,9 +293,9 @@ export function perfGroundingWord(s: ArchetypePerfScoreResult): string {
         s.incumbentGrounding === 'judgment' && s.incumbentModel !== undefined
           ? ` (against ${s.incumbentModel}, a judgment ${s.incumbentScore ?? 'of unknown score'})`
           : '';
-      return `measured${anchor} on ${s.appId ?? 'this app'}, run ${s.evidenceSource ?? 'unknown'}, n=${s.n}`;
+      return `measured${anchor} on ${s.appId ?? 'this app'}, run ${s.evidenceSource ?? 'unknown'}, ${archetypePerfNPhrase(s)}`;
     }
-    return `measured across apps (${s.evidenceSource ?? 'no evidence source'}, n=${s.n})`;
+    return `measured across apps (${s.evidenceSource ?? 'no evidence source'}, ${archetypePerfNPhrase(s)})`;
   }
   if (s.source === 'default') return 'judgment (no row: the neutral 5)';
   return s.evidenceSource ? `judgment (${s.evidenceSource})` : 'judgment';

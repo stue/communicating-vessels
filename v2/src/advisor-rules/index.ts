@@ -39,3 +39,12 @@ export {
 } from './preferred-blocked-overlap.js';
 export type { PreferredBlockedOverlapContext } from './preferred-blocked-overlap.js';
 export type { BlockedModelDriftContext } from './blocked-model-drift.js';
+
+// Google's tools (filing 2026-12-11): the key the lowering leaves out for Google, and an object
+// parameter Google answers empty. The measurements live in the rule file (R4).
+export {
+  advisorRuleGoogleToolSchema,
+  GOOGLE_TOOL_KEY_REMOVED_CODE,
+  GOOGLE_TOOL_OBJECT_UNDECLARED_CODE,
+} from './google-tool-schema.js';
+export type { GoogleToolSchemaContext } from './google-tool-schema.js';

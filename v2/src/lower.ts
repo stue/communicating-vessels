@@ -30,6 +30,7 @@ import type {
 import { priceAtInput, type ModelProfile } from './profiles.js';
 import { countTokens, countToolTokens } from './tokenizer.js';
 import { dropTrailingAssistantTurns, prefixBindingFor, type RejectedShapeDrop } from './request-shapes.js';
+import { googleToolParameters } from './advisor-rules/google-tool-schema.js';
 
 export interface LoweringHints {
   forceThinkingZero?: boolean;
@@ -682,13 +683,21 @@ function toGoogleFunctionResponse(content: string): Record<string, unknown> {
   }
 }
 
+/**
+ * 2026-12-11 (filing `docs/plans/2026-12-11-googles-tools-…-filing.md`, R1) — Google refuses
+ * `additionalProperties` in a tool's `parameters` with HTTP 400 (measured on gemini-3.8-flash and
+ * gemini-3.5-flash-lite, `seat/sim/2026-12-11-gemini-tool-object-param/`), so the request carries
+ * a copy of each tool's parameters without it, at every depth. The caller's schema is never
+ * changed; a schema without the key is sent as it came. The knowledge and its measurements live
+ * with the advisory rule that says it (`advisor-rules/google-tool-schema.ts`, R4).
+ */
 function toGoogleTools(tools: ToolDefinition[]): unknown[] {
   return [
     {
       functionDeclarations: tools.map((t) => ({
         name: t.name,
         description: t.description ?? '',
-        parameters: t.parameters ?? { type: 'object', properties: {} },
+        parameters: googleToolParameters(t.parameters ?? { type: 'object', properties: {} }).parameters,
       })),
     },
   ];

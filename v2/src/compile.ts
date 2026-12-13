@@ -53,9 +53,10 @@ import {
 import { learningKey, resolveOutputMode, routeScopedModel } from './dialect.js';
 import { countTokens } from './tokenizer.js';
 import { runAdvisor, deriveOwnership, currentTurnDuplicatedInHistory } from './advisor.js';
+import { advisorRuleGoogleToolSchema } from './advisor-rules/google-tool-schema.js';
 import { applySectionRewrites } from './translator.js';
 import { resolveFamilyEntryDetailed, type FamilyResolution } from './family-resolution.js';
-import { getArchetypePerfScore } from './archetype-perf-brain.js';
+import { getArchetypePerfScore, archetypePerfNUnit } from './archetype-perf-brain.js';
 import { getApplicablePromotion, promotionsFreshness } from './promotions-brain.js';
 import { getMeasuredFailureVerdict, measuredFailureFreshness } from './measured-failure-brain.js';
 import { exclusionFindingsFreshness } from './exclusion-findings-brain.js';
@@ -316,6 +317,11 @@ export function compile(ir: PromptIR, opts: CompileOptions = {}): CompileResult 
     archetypePerfNOf: (id) => {
       const r = getArchetypePerfScore(id, workingIR.intent.archetype, workingIR.appId, opts.route);
       return r.grounding === 'measured' ? r.n : undefined;
+    },
+    // alpha.141 (Amendment A 1) — the unit of that count, from the source that filled it.
+    archetypePerfNUnitOf: (id) => {
+      const r = getArchetypePerfScore(id, workingIR.intent.archetype, workingIR.appId, opts.route);
+      return r.grounding === 'measured' ? archetypePerfNUnit(r) : undefined;
     },
   });
   // Surface policy mutations into the result so consumers can see what kgauto
@@ -905,6 +911,19 @@ export function compile(ir: PromptIR, opts: CompileOptions = {}): CompileResult 
     // alpha.134 — the alpha.133 report's objection 1.)
     accumulatedMutations.push(...shapeDropMutations(profile.id, lowered.diagnostics.rejectedShapesDropped));
   }
+
+  // Google's tools (filing 2026-12-11, R2/R3) — what the Google lowering did to the tools, and
+  // what Google was measured to do with an undeclared object. Reads the tools that were LOWERED
+  // (workingIR, after the relevance pass), not the IR's own list as runAdvisor does: a tool the
+  // relevance pass dropped was never sent and is never named. Posture-independent.
+  rawAdvisories.push(
+    ...advisorRuleGoogleToolSchema({
+      tools: workingIR.tools,
+      provider: profile.provider,
+      target: profile.id,
+      route: opts.route,
+    }),
+  );
 
   // alpha.121 (item G) — reasoning turned off because the call offers tools on
   // a model that rejects tools-with-reasoning on Chat Completions. Read from

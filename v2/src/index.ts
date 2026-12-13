@@ -140,7 +140,7 @@ export {
   parseJudgeVerdict,
   combineOrderSwappedVerdicts,
   renderIrForJudge,
-  // alpha.139 (B4) — the judge's input with its cut, and the brief's version + sentence.
+  // alpha.139 (B4) — the judge's input (whole since brief 3) with its length, and the brief's version + sentence.
   composeJudgeInput,
   JUDGE_BRIEF_VERSION,
   JUDGE_REQUEST_RULES_SENTENCE,
@@ -180,7 +180,29 @@ export {
   computeRunComposition,
   lookupSourcesByHandle,
   SOURCE_LOOKUP_CHUNK,
+  // The 2026-12-11 filing, R9 — what the model read, hashed: the harness writes it on each case row, and
+  // scripts/backfill-case-marks.mjs (which reaches the library only through the build's index) hashes the past.
+  requestHashForGolden,
 } from './golden-eval.js';
+// The counted-facts filing of 2026-12-11 — the facts a golden run counts of each answer. Exported because
+// the seat's V5 runs it over the stored answers through the build's index, as the backfill reaches
+// requestHashForGolden.
+export { countedFacts, countedFactsNotes, COUNTED_FACTS_KEYS } from './golden-facts.js';
+export type { CountedFacts, CountedFactsLengthSource, CaseFacts } from './golden-facts.js';
+// alpha.141 (filing 2026-12-13, R5) — the names the 2026-12-11 changes speak of, at the package root:
+// the judge's ceiling, Google's tool key and the two advisory codes, the copy the Google lowering sends
+// and the object parameters the advisory names, with the types and the measurement rows behind them.
+export { JUDGE_PROMPT_CEILING_CHARS } from './golden-eval.js';
+export {
+  GOOGLE_TOOL_KEY_REMOVED_CODE,
+  GOOGLE_TOOL_OBJECT_UNDECLARED_CODE,
+  GOOGLE_REFUSED_TOOL_SCHEMA_KEY,
+  googleToolParameters,
+  undeclaredObjectParameters,
+  GOOGLE_UNDECLARED_OBJECT_MEASUREMENTS,
+  GOOGLE_UNDECLARED_OBJECT_NOT_FORCED_MEASUREMENTS,
+} from './advisor-rules/google-tool-schema.js';
+export type { GoogleToolMeasurement, UndeclaredObjectFinding, RemovedKinds } from './advisor-rules/google-tool-schema.js';
 export type {
   GoldenRunComposition,
   CompositionCaseInput,
