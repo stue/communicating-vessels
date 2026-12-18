@@ -61,7 +61,7 @@ import {
   type Resolution,
 } from './lifecycle.js';
 import type { LedgerRow, DefinitionWord } from './lifecycle-types.js';
-import { rowPages, unlinked, fineTuneNoteTies, noticeHolds } from './ledger-check.mjs';
+import { rowPages, unlinked, unanchored, fineTuneNoteTies, noticeHolds } from './ledger-check.mjs';
 import {
   unreadAll,
   NOT_READ_BY_CALLER,
@@ -470,7 +470,8 @@ export function cutQuote(s: string, limit: number = QUOTE_LIMIT): string {
  * (src/ledger-check.mjs `unlinked`, the same the generator compares a pageWord with), bold's asterisks removed.
  */
 export function printedText(s: string): string {
-  return unlinked(s.replace(/\s+/g, ' ')).replace(/\*\*/g, '').trim();
+  // 0.4.12 (R3): and an empty anchor (`<a id="…"></a>`) is not printed — no card line holds one
+  return unlinked(unanchored(s).replace(/\s+/g, ' ')).replace(/\*\*/g, '').trim();
 }
 
 /** The page's line as the card quotes it: the same whitespace and markdown normalisation as before, then cutQuote. */
@@ -535,7 +536,8 @@ function displayNameLine(a: {
   const date = row.shutdown;
   const floor = row.shutdownFloor;
   // 0.4.7 (R8, Amendment A1): a date after the page's read day and before this run's day carries its distance
-  const lapsed = (d: string) => d > row.readOn && daysUntil(a.today, d) < 0;
+  // 0.4.12 (R6): the read day itself counts, as in ledgerLine since 0.4.11 (until 0.4.12 `d > row.readOn` here)
+  const lapsed = (d: string) => d >= row.readOn && daysUntil(a.today, d) < 0;
   const when = date
     ? `a shutdown date of ${date}${lapsed(date) ? ` (${distanceWords(a.today, date)})` : ''}`
     : floor
@@ -992,7 +994,9 @@ function actionSentence(c: Cliff): string {
 /** The evidence in plain words: its class, and the date and count where the profile gives them. */
 function evidenceSentence(c: Cliff): string {
   const ev = c.evidence;
-  const n = /\bn=(\d+)\b/.exec(c.reason)?.[1];
+  // 0.4.12 (Amendment A6): the pinned catalog (alpha.141) holds no count as a field of a cliff or of its evidence, so the
+  // count is read from the reason, in both of its wordings: "n=1" (until alpha.134) and "1 call" / "3 calls" (alpha.141)
+  const n = /\bn=(\d+)\b/.exec(c.reason)?.[1] ?? /\b(\d+) calls?\b/.exec(c.reason)?.[1];
   const count = n ? `, on ${n} ${n === '1' ? 'call' : 'calls'} (the count its reason gives)` : '';
   if (!ev) {
     const derived = deriveCliffEvidenceClass(c);

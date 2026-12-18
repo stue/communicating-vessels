@@ -5,32 +5,82 @@
  * shipped check's run-time read (src/pages.ts). One matcher, three callers. Plain JavaScript in the
  * package's source, so the scripts import it without a build and the bundle carries it.
  *
- *  - oneRowIn: a row built from a page table is accepted only if every one of its cells appears, in
- *    order, inside ONE of the page's own rows — a row stitched from two page rows is refused.
- *  - quoteOn: any other row's quote must be on the page it cites (whitespace-normalized).
+ *  - tableRowOn (0.4.12, R5; until 0.4.12 oneRowIn): a row built from a Google table is accepted only if ONE of the
+ *    page's own rows has the same cells, one by one — a row stitched from two page rows is refused, and an empty cell
+ *    matches an empty cell only.
+ *  - quoteOn: any other row's quote must be on the page it cites (0.4.12, R3, R4: in matchForm — empty anchors removed,
+ *    links reduced to their text, whitespace flattened — on both sides).
  *  - pageShapeMisses (0.4.3, R3): what this version expects of each page's shape; a page that misses
  *    a piece is not the page this version reads.
  *  - rowState (0.4.3, R1): a ledger row against a set of pages — confirmed, changed or unread.
  */
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 
-/** @param {string[]} pageRows the page's rows, as text  @param {string[]} cells the cells of one ledger row */
+/**
+ * 0.4.12 (R3): an empty anchor — an `<a>` element with an `id` or a `name` and no text (`<a id="2026-10-01-…"></a>`, which
+ * OpenAI's page put into the model cell of its table lines by 2026-12-14) — is the page's own address for a row, not its
+ * words: removed from a page's text and from a quote alike, by `matchForm`, and from a line the generator stores.
+ * @param {string} s
+ */
+export function unanchored(s) {
+  return s.replace(/<a\s+(?:(?:id|name)\s*=\s*(?:"[^"]*"|'[^']*')\s*)+>\s*<\/a>/gi, '');
+}
+
+/**
+ * 0.4.12 (R3, R4): the one form every matcher compares a page's text and a quote in — empty anchors removed, each markdown
+ * link reduced to its text (`unlinked`), whitespace flattened. `links: true` keeps the links' addresses: only for a stored
+ * string the generator read a value from a link's address in (`keepsLinks`), so an address that moves is still a change.
+ * The last page text is kept, so a page is reduced once for the rows that are checked against it.
+ * @param {string} s  @param {{ links?: boolean }} [o]
+ */
+export function matchForm(s, o = {}) {
+  const key = o.links ? 'links' : 'text';
+  const memo = MATCH_MEMO[key];
+  if (memo.in === s) return memo.out;
+  const a = unanchored(s);
+  const out = flat(o.links ? a : unlinked(a));
+  if (s.length > 2000) {
+    memo.in = s;
+    memo.out = out;
+  }
+  return out;
+}
+const MATCH_MEMO = { links: { in: undefined, out: '' }, text: { in: undefined, out: '' } };
+
+/**
+ * @param {string[]} pageRows the page's rows, as text  @param {string[]} cells the cells of one ledger row
+ * 0.4.12: no longer how a Google row is confirmed (that is `tableRowOn`, cell by cell, R5); kept for its callers' tests.
+ */
 export function oneRowIn(pageRows, cells) {
   return pageRows.some((row) => {
-    const seg = flat(row);
+    const seg = matchForm(row);
     let at = 0;
     for (const c of cells) {
-      const i = seg.indexOf(flat(c), at);
+      const i = seg.indexOf(matchForm(c), at);
       if (i === -1) return false;
-      at = i + flat(c).length;
+      at = i + matchForm(c).length;
     }
     return true;
   });
 }
 
-/** @param {string} text the page's text  @param {string} quote a row's quote */
+/**
+ * @param {string} text the page's text  @param {string} quote a row's quote
+ * 0.4.12 (R3, R4): both sides in `matchForm` — empty anchors removed and links reduced to their text, as `wordOn` has
+ * reduced links since 0.4.7 (until 0.4.12 only whitespace was flattened, so an anchor added to a line, or a link whose
+ * address moved, read as a changed line).
+ */
 export function quoteOn(text, quote) {
-  return flat(text).includes(flat(quote));
+  return matchForm(text).includes(matchForm(quote));
+}
+
+/**
+ * 0.4.12 (R4, the exception): `quoteOn` with each link's address kept, for a stored string a value was read from a link's
+ * address in (`keepsLinks`).
+ * @param {string} text  @param {string} quote
+ */
+export function quoteOnWithLinks(text, quote) {
+  return matchForm(text, { links: true }).includes(matchForm(quote, { links: true }));
 }
 
 /**
@@ -108,6 +158,17 @@ export function fineTuneNoteTie(note) {
 }
 
 /**
+ * 0.4.12 (R4, the exception): is this a stored string the generator reads a value from a link's address in? Such a string is
+ * compared with its links' addresses kept (`quoteOnWithLinks`), so a tie that moves is a change. On the ledger of 0.4.12 one
+ * string is: OpenAI's note on fine-tunes of the legacy GPT models, whose link's address gives `fineTuneNoteTie` its notice
+ * date. No other field of the ledger is read from an address.
+ * @param {string} quote
+ */
+export function keepsLinks(quote) {
+  return fineTuneNoteTie(quote) !== undefined;
+}
+
+/**
  * Does the note tie this row? An OpenAI row of the past table whose notice date (`announced`) is the date the note's link
  * names and whose shutdown date falls in the month its words name — on the page of 2026-11-25, exactly the twelve rows shut
  * down on Oct 23, 2026 with the notice date Apr 22, 2026 (the month alone would add `gpt-5.4-cyber`, notice Sep 11, 2026).
@@ -149,10 +210,15 @@ export const PAGE_URL = {
   anthropic: 'https://platform.claude.com/docs/en/about-claude/model-deprecations.md',
   openai: 'https://developers.openai.com/api/docs/deprecations.md',
   openaiModel: (id) => `https://developers.openai.com/api/docs/models/${id}.md`,
-  google: 'https://aistudio.google.com/docs/deprecations',
-  googleChangelog: 'https://aistudio.google.com/docs/changelog',
-  /** 0.4.3 (R6): a Google model page — requested by the generator only, for a changelog row's id; never at run time. */
-  googleModel: (id) => `https://aistudio.google.com/docs/models/${id}`,
+  // 0.4.12 (Amendment A1): Google's pages at their `.md` address. On 2026-12-15 Google gave a request with the check's own
+  // user-agent the browser document at …/docs/deprecations (text/html, no table) and the markdown at …/docs/deprecations.md
+  // (text/markdown, the tables), while the drift script's request (Node's user-agent) was given the markdown at the address
+  // without `.md`; at the `.md` address the check, the generator and the drift script read the same bytes. No header is
+  // added to the request. The saved files keep their names (google-deprecations.html, google-changelog.html).
+  google: 'https://aistudio.google.com/docs/deprecations.md',
+  googleChangelog: 'https://aistudio.google.com/docs/changelog.md',
+  /** 0.4.3 (R6): a Google model page — requested by the generator only, for a changelog row's id; never at run time. 0.4.12: at its `.md` address. */
+  googleModel: (id) => `https://aistudio.google.com/docs/models/${id}.md`,
   deepseekUpdates: 'https://api-docs.deepseek.com/updates',
   /**
    * 0.4.4 (R6): the page titled "Your First API Call" — DeepSeek's quick-start page, which carries the sentence two rows
@@ -196,9 +262,99 @@ export function htmlToText(html) {
     .join('\n');
 }
 
+// ── 0.4.12 (R1): Google's page in its two forms ─────────────────────────
+// Until 2026-12-14 Google served its deprecations page to a request that is not a browser's as Markdoc: `{% table %}` …
+// `{% /table %}` with "* " cell lines and "---" between rows, `{% callout type="caution" %}` … `{% /callout %}`, headings as
+// `## Gemini 4 models  {% id="gemini-4-models" %}`. Since 2026-12-15 it serves markdown with HTML tables: `<table><thead>
+// <tr><th>` … `</table>`, each cell's text on lines of its own between the tags, the first body row's cells written `<th>`;
+// a callout as a blockquote under a heading whose first line is a label (`> **Caution:**`); headings as
+// `## Gemini 4 models {#gemini-4-models}`. Which form a page is in is decided by the table markup it holds. A page in the
+// form of 2026-12-15 is written in the form of 2026-12-14's markup before htmlToText (`googlePageText`), so every reader
+// below reads one form; each table it rewrites is marked `form="html"`, so the shape check can say which markup it found.
+
+/** The table markup of the form of 2026-12-15, as it opens a table. */
+const HTML_TABLE = /<table[\s>]/i;
+
+/** A heading's own text: its Markdoc id (`{% id="…" %}`, the form of 2026-12-14) or its markdown id (`{#…}`, 2026-12-15) removed. */
+const headingText = (s) => s.replace(/\{%.*%\}/, '').replace(/\{#[^}]*\}/, '').trim();
+
+/** One HTML cell's text: the lines between its tags, each trimmed, the empty ones dropped, joined by a space. */
+const htmlCellText = (inner) =>
+  inner
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join(' ');
+
+/**
+ * One HTML table of the form of 2026-12-15, in the form of 2026-12-14's markup: its `<thead>` row first (the header row), then
+ * its `<tbody>` rows, each cell a "* " line, "---" between rows. A body row is a row whether its cells are `<td>` or `<th>`.
+ * The table's opening line says the markup it came from and how many rows its `<thead>` held (`head="1"`).
+ * @param {string} table the `<table>` … `</table>` markup
+ */
+function htmlTableAsMarkdoc(table) {
+  const rowsOf = (s) => [...s.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<(t[hd])\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((c) => htmlCellText(c[2])));
+  const head = rowsOf(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i.exec(table)?.[1] ?? '');
+  const bodies = [...table.matchAll(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/gi)].map((m) => m[1]);
+  const body = bodies.length ? bodies.flatMap(rowsOf) : rowsOf(table.replace(/<thead\b[^>]*>[\s\S]*?<\/thead>/i, ''));
+  const rows = [...head, ...body].map((cells) => cells.map((c) => `* ${c}`).join('\n'));
+  return `\n{% table form="html" head="${head.length}" %}\n${rows.join('\n---\n')}\n{% /table %}\n`;
+}
+
+/**
+ * The blockquotes of a page of the form of 2026-12-15 below its title, each as a callout of the form of 2026-12-14
+ * (`{% callout form="html" %}` … `{% /callout %}`), its lines without their "> ". A blockquote above the page's "# " title —
+ * on 2026-12-15 a block addressed to AI agents — is left as it is, and no reader below reads it.
+ * @param {string} text
+ */
+function blockquotesAsCallouts(text) {
+  const out = [];
+  let titled = false;
+  let open = false;
+  for (const ln of text.split('\n')) {
+    if (!open && /^# /.test(ln)) titled = true;
+    const quoted = titled && /^>/.test(ln);
+    if (quoted && !open) {
+      out.push('{% callout form="html" %}');
+      open = true;
+    }
+    if (!quoted && open) {
+      out.push('{% /callout %}');
+      open = false;
+    }
+    out.push(quoted ? ln.replace(/^>\s?/, '') : ln);
+  }
+  if (open) out.push('{% /callout %}');
+  return out.join('\n');
+}
+
+/**
+ * 0.4.12 (R1): Google's deprecations page as every reader reads it. A page whose tables are HTML (the form of 2026-12-15) has
+ * its tables and its callouts written in the form of 2026-12-14's markup, then goes through htmlToText as that form always
+ * has; a page with no HTML table goes through htmlToText alone. A page that holds both markups, or neither, is read the same
+ * way and is not the page this version reads (`PAGE_SHAPES`, which names what it found).
+ * @param {string} raw the page as served
+ */
+export function googlePageText(raw) {
+  if (!HTML_TABLE.test(raw)) return htmlToText(raw);
+  const tables = raw.replace(/<table[\s>][\s\S]*?<\/table>/gi, (t) => htmlTableAsMarkdoc(t));
+  return htmlToText(blockquotesAsCallouts(tables));
+}
+
+/** 0.4.12 (R2): the table markups a page (as googlePageText gives it) holds: `markdoc` tables and `html` ones, and each html table's `<thead>` row count. */
+export function googleTableMarkups(dep) {
+  const opens = dep.split('\n').filter((l) => l.startsWith('{% table'));
+  const html = opens.filter((l) => /form="html"/.test(l));
+  return {
+    markdoc: opens.filter((l) => l === '{% table %}').length,
+    html: html.length,
+    heads: html.map((l) => Number(/head="(\d+)"/.exec(l)?.[1] ?? 0)),
+  };
+}
+
 /** Google's deprecations page (as htmlToText gives it): its own rows, the text between consecutive `---` separator lines. */
 export function googlePageRows(dep) {
-  return dep.split(/\n---\n|\{% \/?table %\}/).map((s) => s.replace(/\s+/g, ' '));
+  return dep.split(/\n---\n|\{% \/?table\b[^%]*%\}/).map((s) => s.replace(/\s+/g, ' '));
 }
 
 /** Google's deprecations page tables, row by row: { h2, h3, cells }. */
@@ -211,12 +367,12 @@ export function googleTableRows(dep) {
   const tableRows = [];
   for (const ln of lines) {
     if (ln.startsWith('## ')) {
-      h2 = ln.slice(3).replace(/\{%.*%\}/, '').trim();
+      h2 = headingText(ln.slice(3));
       h3 = null;
       continue;
     }
     if (ln.startsWith('### ')) {
-      h3 = ln.slice(4).replace(/\{%.*%\}/, '').trim();
+      h3 = headingText(ln.slice(4));
       continue;
     }
     if (ln.startsWith('{% table')) {
@@ -246,7 +402,16 @@ export function googleTableRows(dep) {
 // page read 2026-11-25 and again 2026-11-27, name a row whose requests route to another model and say what the row does
 // not: that the requests are billed at the new model's rates, that the API has breaking changes, that access is limited.
 
-/** Every callout on Google's page (as htmlToText gives it): { h2, h3, text } — `text` flattened, links reduced to their text. */
+/**
+ * 0.4.12 (R1): a callout's label, which is not part of its text: the first line of a blockquote of the form of 2026-12-15
+ * (`**Caution:**`), or the word that opens a callout of either form (`Note: The **shutdown dates …`).
+ */
+const CALLOUT_LABEL = /^(?:\*\*(?:Caution|Note|Warning|Important|Tip|Success):\*\*|(?:Caution|Note|Warning|Important|Tip|Success):)\s*/;
+
+/**
+ * Every callout on Google's page (as googlePageText gives it): { h2, h3, text } — `text` flattened, links reduced to their
+ * text, its label (0.4.12: `**Caution:**`, `Note:`) not part of it.
+ */
 export function googleCallouts(dep) {
   const out = [];
   let h2 = null;
@@ -254,12 +419,12 @@ export function googleCallouts(dep) {
   let cur = null;
   for (const ln of dep.split('\n')) {
     if (cur === null && ln.startsWith('## ')) {
-      h2 = ln.slice(3).replace(/\{%.*%\}/, '').trim();
+      h2 = headingText(ln.slice(3));
       h3 = null;
       continue;
     }
     if (cur === null && ln.startsWith('### ')) {
-      h3 = ln.slice(4).replace(/\{%.*%\}/, '').trim();
+      h3 = headingText(ln.slice(4));
       continue;
     }
     if (cur === null && /^\{% callout\b/.test(ln)) {
@@ -267,7 +432,7 @@ export function googleCallouts(dep) {
       continue;
     }
     if (cur !== null && /^\{% \/callout %\}/.test(ln)) {
-      out.push({ h2, h3, text: unlinked(flat(cur.join(' '))) });
+      out.push({ h2, h3, text: unlinked(flat(cur.join(' '))).replace(CALLOUT_LABEL, '') });
       cur = null;
       continue;
     }
@@ -297,7 +462,10 @@ const GOOGLE_DATE_CELL = new RegExp(`^${GOOGLE_DATE.source}$`);
 // was a route, and its target the first code-marked token of the cell: the row's own id.
 
 /** The route word itself negated: "no automatic rerouting", "no rerouting", "won't automatically reroute", "will not reroute", "not rerouted", "does not route". */
-const ROUTE_NEGATED = /\b(?:no|not|never|won['’]t|doesn['’]t|don['’]t|isn['’]t|aren['’]t|cannot|can['’]t)\s+(?:(?:be|being|automatic|automatically)\s+)*(?:re)?rout\w*/gi;
+// 0.4.12 (R6): and a route that has ended — "no longer route(s) to", "stopped routing … to", "stops rerouting" (until 0.4.12
+// "no longer" and "stopped" were not read as negating, so each was a route to `x`).
+const ROUTE_NEGATED =
+  /\b(?:(?:no|not|never|won['’]t|doesn['’]t|don['’]t|isn['’]t|aren['’]t|cannot|can['’]t)\s+(?:longer\s+)?|(?:stopped|stops|stop|ceased|ceases)\s+)(?:(?:be|being|automatic|automatically)\s+)*(?:re)?rout\w*/gi;
 /**
  * Requests said to route to a named model, in the forms the seven routed cells of the page read 2026-12-11 use: "API
  * requests will automatically route to `x`", "automatically routes API requests to `x`", "the endpoint automatically routes
@@ -471,7 +639,8 @@ export function googleNotices(dep) {
 export function anthropicStatusRows(text) {
   const out = [];
   let inTable = false;
-  for (const ln of text.split('\n')) {
+  // 0.4.12 (R3): a line's empty anchors are not part of it, so the generator stores its quote without them
+  for (const ln of unanchored(text).split('\n')) {
     if (ln.startsWith('## Model status')) inTable = true;
     else if (ln.startsWith('## ') && inTable) inTable = false;
     if (!inTable) continue;
@@ -492,7 +661,7 @@ export function anthropicHistoryRows(text) {
   let section = null;
   let note = null;
   let inHistory = false;
-  for (const ln of text.split('\n')) {
+  for (const ln of unanchored(text).split('\n')) {
     if (ln.startsWith('## Deprecation history')) inHistory = true;
     else if (ln.startsWith('## ') && inHistory) inHistory = false;
     if (!inHistory) continue;
@@ -519,7 +688,10 @@ export function openaiTableRows(text) {
   let part = null;
   let section = null;
   let header = null;
-  for (const ln of text.split('\n')) {
+  // 0.4.12 (R3): OpenAI's page puts an empty anchor into the model cell of a table line (`<a id="…"></a>\`tts-1\``, read
+  // 2026-12-14); the line and its cells are read without it, so a cell still begins with its id and the generator stores
+  // the line without it
+  for (const ln of unanchored(text).split('\n')) {
     if (ln.startsWith('## Upcoming deprecations')) part = 'upcoming';
     else if (ln.startsWith('## Past deprecations')) part = 'past';
     else if (ln.startsWith('### Plain-text aliases')) part = null;
@@ -596,8 +768,13 @@ export function googleRowCells(r) {
   return [r.cells[0], r.cells[1] ?? '', r.cells[2] ?? '', r.cells[3] ?? ''];
 }
 
-/** A saved page's text as every caller checks against it: HTML through htmlToText, markdown as it is. */
+/**
+ * A saved page's text as every caller checks against it: HTML through htmlToText, markdown as it is.
+ * 0.4.12 (R1): Google's deprecations page through googlePageText, which reads it in either of its two forms (until 0.4.12
+ * through htmlToText, which removes every tag, and with them the tables of the form of 2026-12-15).
+ */
 export function pageTextOf(file, raw) {
+  if (file === 'google-deprecations.html') return googlePageText(raw);
   return file.endsWith('.html') ? htmlToText(raw) : raw;
 }
 
@@ -761,6 +938,8 @@ export const PAGE_SHAPES = {
   'google-deprecations.html': {
     expects: [
       'the title "Gemini deprecations" (its "# " heading)',
+      // 0.4.12 (R2): the markup is named, so the next change of form is read from a refusal alone
+      'its tables in one markup: `{% table %}` … `{% /table %}` with "* " cell lines (the form served until 2026-12-14), or `<table>` … `</table>` with one header row in each `<thead>` (the form served since 2026-12-15); never both',
       'tables whose header row is "Model | Release date | Shutdown date | Recommended replacement" (or "Agent | …" with the same three columns after it), at least one of the first',
       'a "## " heading over every table',
       'a "### Deprecated models" heading',
@@ -772,8 +951,16 @@ export const PAGE_SHAPES = {
       const rows = googleTableRows(text);
       const headers = rows.filter((r) => !/`/.test(r.cells[0] ?? ''));
       const out = [...titleMiss('Gemini deprecations', firstHeading(text))];
+      // 0.4.12 (R1, R2): which table markup the page holds decides its form; both, or neither, is not this page
+      const m = googleTableMarkups(text);
+      const found = `found ${m.markdoc} \`{% table %}\` and ${m.html} \`<table>\``;
+      if (m.markdoc && m.html) out.push(`tables in one markup, \`{% table %}\` (the form of 2026-12-14) or \`<table>\` (the form of 2026-12-15), not both (${found})`);
+      else if (!m.markdoc && !m.html) out.push(`a table in \`{% table %}\` markup (the form of 2026-12-14) or \`<table>\` markup (the form of 2026-12-15) (found neither)`);
+      else if (m.heads.some((n) => n !== 1))
+        out.push(`one header row in the \`<thead>\` of every \`<table>\` (found ${m.heads.map((n) => `${n}`).join(', ')} across ${m.html} tables)`);
+      const markup = m.html && !m.markdoc ? ' (in the `<table>` markup it holds)' : m.markdoc && !m.html ? ' (in the `{% table %}` markup it holds)' : '';
       if (!headers.some((r) => sameColumns(r.cells, GOOGLE_TABLE_HEADERS[0])))
-        out.push(`a table whose header row is ${cols(GOOGLE_TABLE_HEADERS[0])}`);
+        out.push(`a table whose header row is ${cols(GOOGLE_TABLE_HEADERS[0])}${markup}`);
       const odd = headers.find((r) => !GOOGLE_TABLE_HEADERS.some((h) => sameColumns(r.cells, h)));
       if (odd) out.push(`a table header in the known columns (found ${cols(odd.cells)})`);
       if (rows.length === 0 || rows.some((r) => !r.h2)) out.push('a "## " heading over every table');
@@ -869,7 +1056,36 @@ export function rowTests(r) {
  */
 export function quoteStands(text, quote, table, what) {
   if (what === 'notice') return wordOn(text, quote);
-  return table ? oneRowIn(googlePageRows(text), quote.split(' | ')) : quoteOn(text, quote);
+  // 0.4.12 (R5): a Google table row by its cells, one by one (until 0.4.12 `oneRowIn`, a substring test per cell, under which
+  // an empty cell matched any cell); (R4) a string read for a link's address, with its addresses
+  if (table) return tableRowOn(text, quote);
+  return keepsLinks(quote) ? quoteOnWithLinks(text, quote) : quoteOn(text, quote);
+}
+
+/**
+ * 0.4.12 (R5): is a Google table row's quote (its four cells joined by " | ") one row of the page? It is when one of the
+ * page's table rows has the same cells, one by one, each in `matchForm` (empty anchors removed, links reduced to their text,
+ * whitespace flattened): an empty cell matches an empty cell only, so a row whose replacement cell was empty is changed
+ * when the page's row has gained a replacement. Until 0.4.12 each cell had only to be found, in order, inside one page row.
+ * @param {string} text the page's text, as pageTextOf gives it  @param {string} quote
+ */
+export function tableRowOn(text, quote) {
+  if (TABLE_MEMO.text !== text) {
+    TABLE_MEMO.text = text;
+    TABLE_MEMO.rows = new Set(googleTableRows(text).map((r) => googleRowCells(r).map((c) => matchForm(c)).join(' | ')));
+  }
+  return TABLE_MEMO.rows.has(quote.split(' | ').map((c) => matchForm(c)).join(' | '));
+}
+/** The last page's rows in `matchForm`, so a page is read once for the rows checked against it. */
+const TABLE_MEMO = { text: undefined, rows: new Set() };
+
+/**
+ * 0.4.12 (R4): is a definition's sentence on its page? `quoteOn`, links reduced to their text, except a sentence a value is
+ * read from a link's address in (`keepsLinks`: the fine-tune note), compared with its addresses.
+ * @param {string} text  @param {string} quote
+ */
+export function definitionOn(text, quote) {
+  return keepsLinks(quote) ? quoteOnWithLinks(text, quote) : quoteOn(text, quote);
 }
 
 /** The pages a row rests on, each once, in order: its own page, then its second page when that is another page. */
@@ -905,5 +1121,6 @@ export function rowState(r, pageOf) {
 export function definitionState(d, pageOf) {
   const p = pageOf(d.url);
   if (!p.ok) return { state: 'unread', reason: p.reason };
-  return quoteOn(p.text, d.quote) ? { state: 'confirmed', at: p.at } : { state: 'changed', at: p.at, gone: [{ url: d.url, quote: d.quote, what: 'definition' }] };
+  // 0.4.12 (R4): the fine-tune note with its link's address, every other sentence with its links reduced to their text
+  return definitionOn(p.text, d.quote) ? { state: 'confirmed', at: p.at } : { state: 'changed', at: p.at, gone: [{ url: d.url, quote: d.quote, what: 'definition' }] };
 }

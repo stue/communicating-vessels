@@ -669,7 +669,7 @@ export function chainHeadGroundingWord(archetype: IntentArchetypeName, id: strin
   if (fixed && fixed.id === id && entry) return fixed.word;
   if (!entry) return "the brain's chain head; no bundled grounding for it";
   if (entry.grounding === 'measured') {
-    const run = /golden run #(\d+)/.exec(entry.reason ?? '');
+    const run = /golden run #(\d+)/i.exec(entry.reason ?? '');
     return run ? `measured (golden run #${run[1]})` : `placed on brain evidence (n=${entry.n ?? 0}), no run named`;
   }
   if (entry.grounding === 'capability-fact') return 'a capability fact, unmeasured';

@@ -93,7 +93,8 @@ describe('R3 — an id as a developer writes it', () => {
     const r = runCheck(ex([{ id: 's1', model: 'openai/gpt-5' }]));
     const f = find(r, 'openai/gpt-5');
     expect(f?.title).toContain('`openai/gpt-5` (looked up as `gpt-5`)');
-    expect(f?.title).toContain("On OpenAI's own API, `openai/gpt-5` (looked up as `gpt-5`) is deprecated");
+    // 0.4.12: OpenAI's page read 2026-12-15 lists gpt-5 under "Past deprecations" (until 0.4.12: "is deprecated", upcoming)
+    expect(f?.title).toContain("On OpenAI's own API, `openai/gpt-5` (looked up as `gpt-5`) was shut down on 2026-12-11");
     expect(f?.title).toContain('2026-12-11');
     const g = runCheck(ex([{ id: 's1', model: 'google/gemini-3-pro-preview' }]));
     expect(find(g, 'gemini-3-pro-preview')?.title).toContain('has been shut down (the earliest shutdown date the page gave was 2026-03-09)');

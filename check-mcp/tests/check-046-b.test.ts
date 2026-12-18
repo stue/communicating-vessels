@@ -33,7 +33,7 @@ const without = (reasons: Record<string, string>): PageRead =>
     pages: RECORD.pages.map((p) => (reasons[p.url] ? { url: p.url, file: p.file, ok: false as const, reason: reasons[p.url]! } : p)),
   });
 const DEEPSEEK_ROOT = 'https://api-docs.deepseek.com/';
-const GOOGLE_DEP = 'https://aistudio.google.com/docs/deprecations';
+const GOOGLE_DEP = 'https://aistudio.google.com/docs/deprecations.md'; // 0.4.12 (Amendment A1)
 
 // ── B1 ────────────────────────────────────────────────────────────────────
 describe('B1 — an Active row prints the page’s own cell', () => {

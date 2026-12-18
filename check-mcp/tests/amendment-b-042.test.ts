@@ -47,6 +47,7 @@ describe('B1 — the listed line says what the model is', () => {
     // 0.4.9: the page read 2026-12-03: `gemini-4-live` and `gemini-4-live-translate` added, `gemini-4-argon` no longer listed (it routes): 23
     // 0.4.11: the page read 2026-12-11: `gemini-transcribe-live-1`, `gemini-transcribe-1` and `gemini-nano-banana-3` added (26);
     // `lyria-realtime-exp` no longer listed among the preview models (its callout gives its shutdown date: deprecated; 8)
-    expect(by).toEqual({ 'current models': 26, 'preview models': 8, 'preview agents': 3 });
+    // 0.4.12: the page read 2026-12-15: `lyria-4` and `gemini-decision-2` added (28)
+    expect(by).toEqual({ 'current models': 28, 'preview models': 8, 'preview agents': 3 });
   });
 });

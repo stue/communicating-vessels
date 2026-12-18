@@ -43,7 +43,7 @@ describe('A1 — an id the provider’s page lists is never "not recognised"', (
       // 0.4.4 (R6): the page by its own title, "Gemini deprecations"
       "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-4-live`",
     );
-    expect(ls[0]!.basis).toMatch(/^Google's Gemini deprecations page, read in this run \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\): https:\/\/aistudio\.google\.com\/docs\/deprecations$/);
+    expect(ls[0]!.basis).toMatch(/^Google's Gemini deprecations page, read in this run \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\): https:\/\/aistudio\.google\.com\/docs\/deprecations\.md$/); // 0.4.12 (Amendment A1): the .md address
     expect(res.card).not.toContain('not recognised');
   });
 

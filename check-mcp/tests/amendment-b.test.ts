@@ -23,7 +23,7 @@ describe('B1 — a partner platform site never gets a certain provider-page line
     expect(f?.confidence).toBe('likely');
     expect(f?.title).toMatch(/^On Google's own API/);
     expect(f?.detail).toMatch(/Vertex AI runs its own schedule/);
-    expect(f?.basis).toContain('https://aistudio.google.com/docs/deprecations');
+    expect(f?.basis).toContain('https://aistudio.google.com/docs/deprecations.md'); // 0.4.12 (Amendment A1)
     expect(f?.basis).toContain('cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions');
   });
 
@@ -95,7 +95,7 @@ describe('B3/B4 and objection 1 — the ledger', () => {
     // gemini-1.5-flash's row comes from the release notes; the "completely turned off" sentence is on the deprecations page.
     const f = find(runCheck(ex([{ id: 's', model: 'gemini-1.5-flash' }])), 'gemini-1.5-flash');
     expect(f?.detail).toMatch(/completely turned off/);
-    expect(f?.detail).toContain('https://aistudio.google.com/docs/deprecations');
+    expect(f?.detail).toContain('https://aistudio.google.com/docs/deprecations.md'); // 0.4.12 (Amendment A1)
   });
 });
 

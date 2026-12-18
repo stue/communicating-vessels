@@ -21,6 +21,7 @@ import { renderModelFacts } from '../src/model-facts.js';
 import { noRequestRead, type PageRead } from '../src/pages.js';
 import * as check from '../src/ledger-check.mjs';
 import { READ } from './helpers/read.js';
+import { withRows } from './helpers/rows-1211.js';
 import type { LedgerRow } from '../src/lifecycle-types.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -161,7 +162,8 @@ describe('R5 — the three notices of the page read 2026-12-03, whole; the row p
     expect(row('gemini-2.5-flash').notice).toContain('`gemini-2.5-flash-lite` is not deprecated and remains available through the API until further notice.');
     expect(row('gemini-4-argon').notice).toContain('Effective December 15, 2026, it will no longer be available to select in Google AI Studio.');
     // 0.4.11 (R3): and a fourth, the notice of `lyria-realtime-exp`, a row with no route (until 0.4.11: 3)
-    expect(LEDGER.filter((r) => r.notice !== undefined)).toHaveLength(4);
+    // 0.4.12: the page read 2026-12-15 no longer carries the Lyria callout: three again (until 0.4.12: 4)
+    expect(LEDGER.filter((r) => r.notice !== undefined)).toHaveLength(3);
   });
 
   it('gemini-2.5-flash: the notice in the present tense, then the row with its own date, nothing reconciled', () => {
@@ -222,7 +224,10 @@ describe('R3 — the four image rows of Dec 1, 2026: under "Past deprecations", 
   });
 
   it('a row whose word is the page’s does not carry that sentence', () => {
-    expect(lineOf('gpt-5').detail).not.toContain("this check's reading");
+    // 0.4.12: `tts-1`, an upcoming row whose word is its Status cell (until 0.4.12 `gpt-5`, which the page read 2026-12-15 lists
+    // under "Past deprecations", a date and no status, so its word is now the check's reading)
+    expect(row('tts-1')).toMatchObject({ table: 'Upcoming deprecations', pageWord: 'Deprecated' });
+    expect(lineOf('tts-1').detail).not.toContain("this check's reading");
     expect(lineOf('gemini-2.5-flash').detail).not.toContain("this check's reading");
   });
 
@@ -235,12 +240,14 @@ describe('R3 — the four image rows of Dec 1, 2026: under "Past deprecations", 
 
 // ── R4 — a date before the run is said as before the run ────────────────
 describe('R4 — every line about a date, read with the date in the past', () => {
-  it('gpt-5: on 2026-12-03 the card says it shuts down on 2026-12-11; on 2026-12-12 it gives the date and its distance', () => {
-    expect(lineOf('gpt-5').title).toBe("On OpenAI's own API, `gpt-5` is deprecated and shuts down on 2026-12-11; its page names `gpt-6.2-sol`");
-    expect(lineOf('gpt-5', READ, '2026-12-12').title).toBe(
-      "On OpenAI's own API, `gpt-5` is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run; its page names `gpt-6.2-sol`",
-    );
-  });
+  // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts); read 2026-12-15 it is under "Past deprecations"
+  it('gpt-5: on 2026-12-03 the card says it shuts down on 2026-12-11; on 2026-12-12 it gives the date and its distance', () =>
+    withRows(['gpt-5'], () => {
+      expect(lineOf('gpt-5').title).toBe("On OpenAI's own API, `gpt-5` is deprecated and shuts down on 2026-12-11; its page names `gpt-6.2-sol`");
+      expect(lineOf('gpt-5', READ, '2026-12-12').title).toBe(
+        "On OpenAI's own API, `gpt-5` is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run; its page names `gpt-6.2-sol`",
+      );
+    }));
 
   it('gemini-4-argon: "from 2026-12-15" before the day, its distance after it', () => {
     expect(lineOf('gemini-4-argon').title).toBe("On Google's own API, `gemini-4-argon` is deprecated; from 2026-12-15 its requests route to `gemini-4-carbon`");
@@ -264,11 +271,14 @@ describe('R4 — every line about a date, read with the date in the past', () =>
     expect(renderModelFacts('gemini-2.5-flash', { pages: READ, today: TODAY })).toContain(
       "- Google's word: **deprecated** (shutdown / discontinuation date 2026-12-01, a date 2 days before this lookup)",
     );
-    expect(renderModelFacts('gpt-5', { pages: READ, today: TODAY })).toContain('(announced 2026-06-11; shutdown / discontinuation date 2026-12-11) ·');
-    expect(renderModelFacts('gpt-5', { pages: READ, today: '2026-12-11' })).toContain('(announced 2026-06-11; shutdown / discontinuation date 2026-12-11) ·');
-    expect(renderModelFacts('gpt-5', { pages: READ, today: '2026-12-12' })).toContain(
-      '(announced 2026-06-11; shutdown / discontinuation date 2026-12-11, a date 1 day before this lookup) ·',
-    );
+    // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts)
+    withRows(['gpt-5'], () => {
+      expect(renderModelFacts('gpt-5', { pages: READ, today: TODAY })).toContain('(announced 2026-06-11; shutdown / discontinuation date 2026-12-11) ·');
+      expect(renderModelFacts('gpt-5', { pages: READ, today: '2026-12-11' })).toContain('(announced 2026-06-11; shutdown / discontinuation date 2026-12-11) ·');
+      expect(renderModelFacts('gpt-5', { pages: READ, today: '2026-12-12' })).toContain(
+        '(announced 2026-06-11; shutdown / discontinuation date 2026-12-11, a date 1 day before this lookup) ·',
+      );
+    });
     expect(renderModelFacts('claude-haiku-4-5-20251001', { pages: READ, today: TODAY })).toContain(
       "- Anthropic's word: **active** (not before 2026-10-15, a date 49 days before this lookup)",
     );

@@ -1,6 +1,14 @@
 export declare function oneRowIn(pageRows: string[], cells: string[]): boolean;
 export declare function replacementForm(cell: string): 'ids-in-text' | 'text' | undefined;
 export declare function quoteOn(text: string, quote: string): boolean;
+/** 0.4.12 (R3, R4): empty anchors removed; the one form every matcher compares in; the compare that keeps addresses. */
+export declare function unanchored(s: string): string;
+export declare function matchForm(s: string, o?: { links?: boolean }): string;
+export declare function quoteOnWithLinks(text: string, quote: string): boolean;
+export declare function keepsLinks(quote: string): boolean;
+/** 0.4.12 (R5): a Google table row by its cells; (R4) a definition's sentence. */
+export declare function tableRowOn(text: string, quote: string): boolean;
+export declare function definitionOn(text: string, quote: string): boolean;
 /** 0.4.7 (R1): the one link strip, and the comparison of a pageWord with a page's text. */
 export declare function unlinked(s: string): string;
 export declare function wordOn(text: string, word: string): boolean;
@@ -29,6 +37,9 @@ export declare function googlePageRows(dep: string): string[];
 export declare function googleTableRows(dep: string): { h2: string | null; h3: string | null; cells: string[] }[];
 export declare function googleRowCells(r: { cells: string[] }): string[];
 export declare function pageTextOf(file: string, raw: string): string;
+/** 0.4.12 (R1, R2): Google's page in either form, and the table markups it holds. */
+export declare function googlePageText(raw: string): string;
+export declare function googleTableMarkups(dep: string): { markdoc: number; html: number; heads: number[] };
 /** 0.4.8 (R1, R2): Google's callouts, and the notice each routed row carries. */
 export declare function googleCallouts(dep: string): { h2: string | null; h3: string | null; text: string }[];
 export declare function noticeHolds(notice: string, row: { routesTo?: string; dateText?: string }): boolean;

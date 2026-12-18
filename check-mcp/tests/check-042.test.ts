@@ -87,7 +87,8 @@ describe('0.4.2 R1 — the ledger, re-read from all four providers', () => {
   it('a quoted OpenAI row shows the page’s words, not its markdown bold (the ledger keeps the line verbatim)', () => {
     expect(row('gpt-4o-mini-2024-07-18')?.quote).toContain('**Jan 14, 2027**');
     const f = runCheck(ex('gpt-4o-mini-2024-07-18')).findings.find((x) => x.title.includes('gpt-4o-mini-2024-07-18'));
-    expect(f?.detail).toContain('“| Jan 14, 2027 | GPT-4o mini (`gpt-4o-mini-2024-07-18`) | Deprecated | `gpt-6-luna` | Oct 14, 2026 |”');
+    // 0.4.12: the page read 2026-12-15 names the alias by its id in the cell (until 0.4.12 "GPT-4o mini (`gpt-4o-mini-2024-07-18`)")
+    expect(f?.detail).toContain('“| Jan 14, 2027 | `gpt-4o-mini`, `gpt-4o-mini-2024-07-18` | Deprecated | `gpt-6-luna` | Oct 14, 2026 |”');
     expect(f?.detail).not.toContain('**');
   });
 

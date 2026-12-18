@@ -15,7 +15,7 @@ const SCHEDULED: LedgerRow = {
   wordBy: 'ours',
   shutdownFloor: '2026-11-01',
   dateText: 'November 1, 2026',
-  url: 'https://aistudio.google.com/docs/deprecations',
+  url: 'https://aistudio.google.com/docs/deprecations.md', // 0.4.12 (Amendment A1)
   readOn: '2026-12-03',
   section: 'Gemini 9 models',
   quote: '`made-up-floor-2` | May 1, 2026 | November 1, 2026 | ',

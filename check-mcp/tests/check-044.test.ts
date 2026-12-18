@@ -4,7 +4,7 @@
  * against a stand-in for the built CLI that answers without a request (R7). Each behaviour was seen red
  * once against 0.4.3 or with its change reverted (the filing's foot says which).
  */
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,7 @@ import { renderModelFacts } from '../src/model-facts.js';
 import { START_CHECK_INSTRUCTIONS, SERVER_INSTRUCTIONS, USAGE } from '../src/instructions.js';
 import { OBSERVE_DAY_PLAN } from '../src/observe-plan.js';
 import { READ } from './helpers/read.js';
+import { setRows, withRows } from './helpers/rows-1211.js';
 import { sweepBases, shapeOf, baseShapeOf, strangerMisses, readWith, statesOf, PARTNER_CLAUSE } from './helpers/sweep.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,7 +54,10 @@ const ex = (sites: Partial<Extract['callSites'][number]>[], models: Extract['mod
 
 // ── R1 — a basis line is a sentence a stranger can read, every one of them ──
 describe('R1 — every basis the engine can print is a sentence a stranger can read', () => {
-  const swept = sweepBases();
+  // 0.4.12: the sweep runs with the four rows matched by a display name as read 2026-12-11 (tests/helpers/rows-1211.ts): read
+  // 2026-12-15, OpenAI's page names each alias by its id, so no bundled row rests on a model page any more, and without them
+  // the 20 forms that name a model page (pinned in basis-shapes.txt) would be printed by no row and leave the set by drift
+  const swept = withRows(['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini'], () => sweepBases());
   const bases = [...swept.bases.keys()];
   const baseShapes = [...new Set(bases.map(baseShapeOf))].sort();
   if (process.env.PRINT_BASES === '1') {
@@ -149,8 +153,8 @@ describe('R2 — a quote is never cut inside a word or an id', () => {
     expect(shown.filter(({ r, q }) => !fair(norm(r), q!)).map(({ r, q }) => `${r.id}: “…${q!.slice(-40)}”`)).toEqual([]);
   });
 
-  it('every quote --model-facts prints, over all 333 rows, the same way', () => {
-    expect(LEDGER).toHaveLength(333); // 0.4.11: the read of 2026-12-11 adds `gemini-transcribe-live-1`, `gemini-transcribe-1`, `gemini-nano-banana-3` (until 0.4.11: 330); 0.4.9: the read of 2026-12-03 adds `gpt-realtime-2`, `gpt-live-1`, `gemini-4-live`, `gemini-4-live-translate` (until 0.4.9: 326); 0.4.5: the 17 Active rows and two Google rows of the 2026-11-20 read (until 0.4.5: 307)
+  it('every quote --model-facts prints, over all 335 rows, the same way', () => {
+    expect(LEDGER).toHaveLength(335); // 0.4.12: the read of 2026-12-15 adds `lyria-4` and `gemini-decision-2` (until 0.4.12: 333); 0.4.11: the read of 2026-12-11 adds `gemini-transcribe-live-1`, `gemini-transcribe-1`, `gemini-nano-banana-3` (until 0.4.11: 330); 0.4.9: the read of 2026-12-03 adds `gpt-realtime-2`, `gpt-live-1`, `gemini-4-live`, `gemini-4-live-translate` (until 0.4.9: 326); 0.4.5: the 17 Active rows and two Google rows of the 2026-11-20 read (until 0.4.5: 307)
     const bad: string[] = [];
     for (const r of LEDGER) {
       const out = renderModelFacts(r.id, { pages: confirmed, today: '2026-11-17' });
@@ -253,6 +257,13 @@ describe('R3 — the header: what each number counts, in sentences, plurals writ
 // 0.4.7: the ledger re-read on 2026-11-25 at 09:06 UTC; each day below moved by the one day the read moved (until 0.4.7: 2026-11-24 09:37 and 2026-11-25)
 // 0.4.6: the ledger re-read on 2026-11-24 at 09:37 UTC; each day below moved by the four days the read moved (until 0.4.6: 2026-11-20 05:02 and 2026-11-21; until 0.4.5: 2026-11-18 18:23 and 2026-11-19)
 describe('R4 — a row on two pages, one read and one not, names which', () => {
+  // 0.4.12: `gpt-4o-mini` as read 2026-12-11, a row on its deprecations page and its model page (tests/helpers/rows-1211.ts);
+  // read 2026-12-15 the row names the alias by its id and rests on one page. The record is that of 2026-12-15 23:45 UTC.
+  let restore = () => {};
+  beforeAll(() => {
+    restore = setRows(['gpt-4o-mini']);
+  });
+  afterAll(() => restore());
   const MINI = 'https://developers.openai.com/api/docs/models/gpt-4o-mini.md';
   const DEP = 'https://developers.openai.com/api/docs/deprecations.md';
   const site = { model: 'gpt-4o-mini', platform: 'provider-api' as const, context: 'runs' as const };
@@ -264,20 +275,20 @@ describe('R4 — a row on two pages, one read and one not, names which', () => {
     const f = lineOf(withPage(MINI, { ok: false, reason: 'not the page this version reads' }));
     expect(f.confidence).toBe('likely');
     expect(f.detail).toContain(
-      "In this run OpenAI's deprecations page was read (2026-12-11 07:08 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads); for that page, this is what this version of the check read on 2026-12-11, 1 day before this run.",
+      "In this run OpenAI's deprecations page was read (2026-12-15 23:45 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads); for that page, this is what this version of the check read on 2026-12-11, 1 day before this run.",
     );
     expect(f.detail).not.toContain('was not read in this run (not the page this version reads)');
-    expect(f.basis).toBe(`OpenAI's deprecations page, read in this run (2026-12-11 07:08 UTC): ${DEP}; OpenAI's model page for GPT-4o mini, not read in this run, as read 2026-12-11: ${MINI}`);
+    expect(f.basis).toBe(`OpenAI's deprecations page, read in this run (2026-12-15 23:45 UTC): ${DEP}; OpenAI's model page for GPT-4o mini, not read in this run, as read 2026-12-11: ${MINI}`);
     // --model-facts says the same of its source line
     expect(renderModelFacts('gpt-4o-mini', { pages: withPage(MINI, { ok: false, reason: 'not the page this version reads' }), today: '2026-12-12' })).toContain(
-      `- source: ${DEP} (read in this run, 2026-12-11 07:08 UTC; OpenAI's model page for GPT-4o mini not read in this run (not the page this version reads), as read 2026-12-11, 1 day before this lookup)`,
+      `- source: ${DEP} (read in this run, 2026-12-15 23:45 UTC; OpenAI's model page for GPT-4o mini not read in this run (not the page this version reads), as read 2026-12-11, 1 day before this lookup)`,
     );
   });
 
   it('the deprecations page not read, the model page read: the other way round', () => {
     const f = lineOf(withPage(DEP, { ok: false, reason: 'HTTP 503' }));
-    expect(f.detail).toContain("In this run OpenAI's model page for GPT-4o mini was read (2026-12-11 07:08 UTC) and still says this, and OpenAI's deprecations page was not read (HTTP 503);");
-    expect(f.basis).toBe(`OpenAI's model page for GPT-4o mini, read in this run (2026-12-11 07:08 UTC): ${MINI}; OpenAI's deprecations page, not read in this run, as read 2026-12-11: ${DEP}`);
+    expect(f.detail).toContain("In this run OpenAI's model page for GPT-4o mini was read (2026-12-15 23:45 UTC) and still says this, and OpenAI's deprecations page was not read (HTTP 503);");
+    expect(f.basis).toBe(`OpenAI's model page for GPT-4o mini, read in this run (2026-12-15 23:45 UTC): ${MINI}; OpenAI's deprecations page, not read in this run, as read 2026-12-11: ${DEP}`);
   });
 
   it('neither read, for two reasons: both pages named, each with its reason', () => {
@@ -377,7 +388,9 @@ describe('R6 — each page by its own title', () => {
     });
   }
 
+  // 0.4.12: with `gpt-4o-mini` as read 2026-12-11, the one bundled row that named OpenAI's model page (tests/helpers/rows-1211.ts)
   it('the card names each page by its title', () => {
+    const restoreRows = setRows(['gpt-4o-mini']);
     const card = runCheck(
       ex([
         { model: 'claude-opus-4-1', platform: 'provider-api' },
@@ -388,6 +401,7 @@ describe('R6 — each page by its own title', () => {
       ]),
       { pages: READ },
     ).card;
+    restoreRows();
     for (const name of [
       "Anthropic's model deprecations page",
       "OpenAI's deprecations page and its model page for GPT-4o mini",

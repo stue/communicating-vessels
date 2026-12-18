@@ -21,6 +21,7 @@ import { renderModelFacts } from '../src/model-facts.js';
 import { noRequestRead, type PageRead } from '../src/pages.js';
 import * as check from '../src/ledger-check.mjs';
 import { READ } from './helpers/read.js';
+import { withRows } from './helpers/rows-1211.js';
 import type { LedgerRow } from '../src/lifecycle-types.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,8 +31,8 @@ const DRIFT = join(PKG, 'scripts/ledger-drift.mjs');
 const ROOT = mkdtempSync(join(tmpdir(), 'check-047-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
-/** The day of the release's read (the record's pages were read 2026-12-11T07:08Z). */
-const TODAY = '2026-12-11'; // 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+/** The day of the release's read (the record's pages were read 2026-12-15T23:45Z). */
+const TODAY = '2026-12-15'; // 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const one = (model: string, platform: string = 'provider-api'): Extract =>
   ExtractSchema.parse({ project: { name: 't' }, callSites: [], models: [{ model, where: 'src/x.py:1', platform, context: 'runs' }] });
@@ -40,8 +41,9 @@ const about = (fs: Finding[], id: string) => fs.filter((f) => f.title.includes(`
 const lineOf = (id: string, pages: PageRead = READ, today = TODAY, platform?: string) => about(findings(one(id, platform), pages, today), id)[0]!;
 const row = (id: string) => LEDGER.find((r) => r.id === id)!;
 
-const DEP = 'https://aistudio.google.com/docs/deprecations';
-const CHANGELOG = 'https://aistudio.google.com/docs/changelog';
+// 0.4.12 (Amendment A1): Google's pages at their .md address
+const DEP = 'https://aistudio.google.com/docs/deprecations.md';
+const CHANGELOG = 'https://aistudio.google.com/docs/changelog.md';
 const ANTHROPIC = 'https://platform.claude.com/docs/en/about-claude/model-deprecations.md';
 const OPENAI = 'https://developers.openai.com/api/docs/deprecations.md';
 
@@ -78,7 +80,10 @@ describe('R1 — `pageWord` is the page’s word or it is absent; our words are 
     expect(check.wordOn(page, '`gemini-3.7-flash` is deprecated')).toBe(true);
     expect(check.wordOn(page, '`gemini-3.7-flash`](/docs/whats-new-gemini-3.7) is deprecated')).toBe(true);
     expect(check.wordOn(page, '`gemini-3.7-flash` is retired')).toBe(false);
-    expect(check.quoteOn(page, '`gemini-3.7-flash` is deprecated')).toBe(false);
+    // 0.4.12 (R4): quoteOn reduces links on both sides too (until 0.4.12 it did not, and this line read false); the compare
+    // that keeps addresses, for a string a value is read from an address in, still does not find it
+    expect(check.quoteOn(page, '`gemini-3.7-flash` is deprecated')).toBe(true);
+    expect(check.quoteOnWithLinks(page, '`gemini-3.7-flash` is deprecated')).toBe(false);
     expect(check.unlinked('see [the page](https://x/y) now')).toBe('see the page now');
   });
 
@@ -99,7 +104,9 @@ describe('R1 — `pageWord` is the page’s word or it is absent; our words are 
     // 0.4.9: the read of 2026-12-03 — the four image rows of Dec 1, 2026 moved to the past table (no join), `gpt-realtime-2` and
     // `gpt-live-1` joined the upcoming one (until 0.4.9: 124)
     // 0.4.11: the read of 2026-12-11 — `gemini-omni-1.1-flash` takes its word from the release notes' sentence (no ourWord; until 0.4.11: 122)
-    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(121);
+    // 0.4.12: the read of 2026-12-15 — the 12 rows of `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3` and `o3-pro` moved to
+    // the past table (no join), `lyria-realtime-exp` moved under "Deprecated models" (a heading path, ourWord) (until 0.4.12: 121)
+    expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(110);
     // the five whose word is on their second page say so (0.4.11: `gemini-omni-1.1-flash` added; until 0.4.11: four)
     expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-embedding-2-preview', 'gemini-omni-1.1-flash']);
   });
@@ -172,14 +179,14 @@ describe('R2 — a row whose word is its second page’s quotes that page’s se
     it(id, () => {
       const f = lineOf(id);
       expect(f.title).toContain('is deprecated');
-      const s = `Google's release notes page (read in this run, 2026-12-11 07:08 UTC): “${sentence}”`;
+      const s = `Google's release notes page (read in this run, 2026-12-15 23:45 UTC): “${sentence}”`; // 0.4.12 (until 0.4.12: 2026-12-11 07:08)
       const c = `Its row on Google's Gemini deprecations page, by the table's columns: “${columns}`;
       expect(f.detail.startsWith(s), f.detail).toBe(true);
       expect(f.detail.indexOf(c)).toBeGreaterThan(f.detail.indexOf(s));
       expect(f.detail).not.toContain("The page's line:");
       expect(f.basis).toContain(CHANGELOG);
       // offline: the page named with the day this version read it
-      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-11): “${sentence}”`)).toBe(true);
+      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-15): “${sentence}”`)).toBe(true);
     });
   }
 
@@ -490,7 +497,7 @@ describe('R6 — `--model-facts` prints a word as the provider’s only when it 
       }
     }
     expect(missing).toEqual([]);
-    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-11 07:08 UTC): ${DEP}`);
+    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-15 23:45 UTC): ${DEP}`); // 0.4.12 (until 0.4.12: 2026-12-11 07:08)
   });
 });
 
@@ -500,25 +507,29 @@ describe('R8 (Amendment A1) — a date after the page’s read day and before th
     ['read', READ],
     ['offline', OFFLINE],
   ] as const) {
-    it(`gpt-5 (${how}): on the run’s day it shuts down; the day after, and 14 and 30 days after, its page gives the date`, () => {
-      expect(lineOf('gpt-5', pages, '2026-12-11').title).toContain('is deprecated and shuts down on 2026-12-11');
-      expect(lineOf('gpt-5', pages, '2026-12-12').title).toContain('is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run');
-      expect(lineOf('gpt-5', pages, '2026-12-25').title).toContain('is deprecated, and its page gives a shutdown date of 2026-12-11, a date 14 days before this run');
-      expect(lineOf('gpt-5', pages, '2027-01-10').title).toContain('a date 30 days before this run');
-      expect(lineOf('gpt-5', pages, '2026-12-25').title).not.toMatch(/shuts down on 2026-12-11|was shut down/);
-    });
+    // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts); read 2026-12-15 it is under "Past deprecations"
+    it(`gpt-5 (${how}): on the run’s day it shuts down; the day after, and 14 and 30 days after, its page gives the date`, () =>
+      withRows(['gpt-5'], () => {
+        expect(lineOf('gpt-5', pages, '2026-12-11').title).toContain('is deprecated and shuts down on 2026-12-11');
+        expect(lineOf('gpt-5', pages, '2026-12-12').title).toContain('is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run');
+        expect(lineOf('gpt-5', pages, '2026-12-25').title).toContain('is deprecated, and its page gives a shutdown date of 2026-12-11, a date 14 days before this run');
+        expect(lineOf('gpt-5', pages, '2027-01-10').title).toContain('a date 30 days before this run');
+        expect(lineOf('gpt-5', pages, '2026-12-25').title).not.toMatch(/shuts down on 2026-12-11|was shut down/);
+      }));
   }
 
   // fix pass 1 (the reader's surviving mutant): A1 on a display-name line — a date after the read day and before the run's
   // day carries its distance in the line that gives the date to the snapshots, read or offline
-  it('a display-name line (`gpt-4o`) on a run after its row’s date: the date with its distance; on the date itself, the date alone', () => {
-    const past =
-      "On OpenAI's own API, `gpt-4o` is deprecated by its model page's word (“Status: Deprecated”); OpenAI's deprecations page gives a shutdown date of 2027-01-14 (a date 18 days before this run) to `gpt-4o-2024-08-06` and `gpt-4o-2024-11-20`, the snapshots its row “GPT-4o” names, with `gpt-6-luna` as their replacement; the link from `gpt-4o` to that row is this check's";
-    expect(lineOf('gpt-4o', READ, '2027-02-01').title).toBe(past);
-    expect(lineOf('gpt-4o', OFFLINE, '2027-02-01').title).toBe(past);
-    expect(lineOf('gpt-4o', READ, '2027-01-14').title).toContain('gives a shutdown date of 2027-01-14 to `gpt-4o-2024-08-06`');
-    expect(lineOf('gpt-4o', READ, '2027-01-14').title).not.toContain('before this run');
-  });
+  // 0.4.12: `gpt-4o` as read 2026-12-11, a display-name row (tests/helpers/rows-1211.ts); read 2026-12-15 its row names it by id
+  it('a display-name line (`gpt-4o`) on a run after its row’s date: the date with its distance; on the date itself, the date alone', () =>
+    withRows(['gpt-4o'], () => {
+      const past =
+        "On OpenAI's own API, `gpt-4o` is deprecated by its model page's word (“Status: Deprecated”); OpenAI's deprecations page gives a shutdown date of 2027-01-14 (a date 18 days before this run) to `gpt-4o-2024-08-06` and `gpt-4o-2024-11-20`, the snapshots its row “GPT-4o” names, with `gpt-6-luna` as their replacement; the link from `gpt-4o` to that row is this check's";
+      expect(lineOf('gpt-4o', READ, '2027-02-01').title).toBe(past);
+      expect(lineOf('gpt-4o', OFFLINE, '2027-02-01').title).toBe(past);
+      expect(lineOf('gpt-4o', READ, '2027-01-14').title).toContain('gives a shutdown date of 2027-01-14 to `gpt-4o-2024-08-06`');
+      expect(lineOf('gpt-4o', READ, '2027-01-14').title).not.toContain('before this run');
+    }));
 
   it('a date already past on the read day keeps the page’s word: babbage-002 was shut down on 2026-09-28', () => {
     expect(lineOf('babbage-002', READ, '2026-12-25').title).toContain('was shut down on 2026-09-28');

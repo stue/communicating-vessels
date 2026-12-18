@@ -33,6 +33,7 @@ import type {
   ChainModelEntry,
   NormalizedTokens,
   WalkedAttempt,
+  RecordInput,
 } from './ir.js';
 import { CallError, InputModalityError } from './ir.js';
 import { deriveOwnership } from './advisor.js';
@@ -430,7 +431,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   }
 
   let activeCompile: CompileResult = initial;
-  let lastErr: Extract<ExecuteResult, { ok: false }> | undefined;
+  let lastErr: Extract<Validated, { ok: false }> | undefined;
+  /** The attempt row `lastErr` was written as: the cut-answer columns go on the failure row only when the row is about it. */
+  let lastErrAttempt: CallAttempt | undefined;
 
   // alpha.14: sticky 401-marker for the auth-walk pattern. When a provider
   // returns 401/403 (upstream revocation, malformed-but-truthy key, billing
@@ -774,7 +777,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         message: validated.message,
               ...attemptClassOf(validated),
         ...takeStripTag(),
-        ...truncatedTextOf(validated),
+        ...cutAnswerOf(validated),
       }, { reached: validated.notSent !== true, tokens: validated.tokens });
       safeEmit(() =>
         emitExecuteAttempt(traceId, ir.appId, { model: targetModel, attemptIndex: i }),
@@ -1125,7 +1128,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       };
     }
 
-    pushAttempt({
+    const failedAttempt: CallAttempt = {
       model: targetModel,
       status: validated.errorType,
       errorCode: validated.errorCode,
@@ -1135,9 +1138,11 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       ...(servedByRetry ? { sameModelRetry: true } : {}),
       ...attemptClassOf(validated),
       ...takeStripTag(),
-      ...truncatedTextOf(validated),
-    }, { reached: validated.notSent !== true, tokens: validated.tokens });
+      ...cutAnswerOf(validated),
+    };
+    pushAttempt(failedAttempt, { reached: validated.notSent !== true, tokens: validated.tokens });
     lastErr = validated;
+    lastErrAttempt = failedAttempt;
 
     if (validated.errorType === 'terminal' || opts.noFallback) {
       // alpha.14: auth-401/403 is terminal for THIS MODEL but not for the
@@ -1221,6 +1226,11 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     tokensIn: lastErr?.tokens?.input ?? 0,
     tokensOut: lastErr?.tokens?.output ?? 0,
     thinkingTokens: lastErr?.tokens?.thinking,
+    // A text answer cut at the cap was served and billed: its row carries five of the columns a served
+    // row fills from the same response (finish_reason, served_model, the two cache counts, empty_response;
+    // not route_host, response_preview or tools_called), and only when the row is about that attempt: an
+    // attempt after it that wrote no `lastErr` (the `aborted` skip) leaves the row's model on another id.
+    ...(lastAttempted !== undefined && lastAttempted === lastErrAttempt ? cutAnswerRecordOf(lastErr) : {}),
     latencyMs,
     success: false,
     errorType: lastErr?.errorCode,
@@ -1854,6 +1864,7 @@ function validateStructuredContract(
         raw: exec.response.raw,
         tokens: usageOfViolation(exec.response.tokens),
         truncatedText: exec.response.text ?? '',
+        cutAnswer: exec.response,
       };
     }
     return { ok: true, response: exec.response };
@@ -1917,6 +1928,16 @@ function usageOfViolation(t: NormalizedTokens): { input: number; output: number;
     : { input: t.input, output: t.output, thinking: t.thinking };
 }
 
+/** The usage a cut text answer's attempt row carries (`CallAttempt.tokens`): a count the provider did not give is left out. */
+function billedTokensOf(t: NormalizedTokens): NonNullable<CallAttempt['tokens']> {
+  return {
+    input: t.input,
+    output: t.output,
+    ...(t.cached === undefined ? {} : { cached: t.cached }),
+    ...(t.thinking === undefined ? {} : { thinking: t.thinking }),
+  };
+}
+
 /**
  * alpha.140 (R8) — the answer's own tokens: the billed output less the thinking inside it. Read
  * where a test means "did the model write anything" (`emptyResponse`, the golden capture), so a
@@ -1930,7 +1951,8 @@ export function answerTokens(t: Pick<NormalizedTokens, 'output' | 'thinking'>): 
  * alpha.140 (R2) — one walked attempt as `call()` writes it into `walked_attempts`: the attempt's
  * fields in their stored names, the provider from the profile (else the id), the message scrubbed
  * and cut, `reached` as the site said, the tokens only where the provider answered with usage.
- * Never the attempt's `truncatedText`.
+ * Never the attempt's `truncatedText`, and never its `tokens` object (the two counts above are the
+ * site's own).
  */
 function walkedAttemptOf(
   a: CallAttempt,
@@ -1983,14 +2005,40 @@ function isTruncationCode(code: string | undefined): boolean {
   return code === 'max_tokens_on_structured_output' || code === 'max_tokens_on_text_output';
 }
 
-/** The result of validating one exec: served, or a failure (a synthesized one may carry the cut text). */
+/** The result of validating one exec: served, or a failure (a text answer cut at the cap carries its text and its usage). */
 type Validated =
   | { ok: true; response: NormalizedResponse }
-  | (Extract<ExecuteResult, { ok: false }> & { truncatedText?: string });
+  | (Extract<ExecuteResult, { ok: false }> & { truncatedText?: string; cutAnswer?: NormalizedResponse });
 
-/** alpha.138 (R1) — the cut text for the attempt row, only on a failure that carries it. */
-function truncatedTextOf(v: Validated): Pick<CallAttempt, 'truncatedText'> {
-  return !v.ok && typeof v.truncatedText === 'string' ? { truncatedText: v.truncatedText } : {};
+/** alpha.138 (R1) — the cut text, what it was billed and who served it, for the attempt row, only on a failure that carries them. */
+function cutAnswerOf(v: Validated): Pick<CallAttempt, 'truncatedText' | 'tokens' | 'servedModel'> {
+  if (v.ok || typeof v.truncatedText !== 'string') return {};
+  const answer = v.cutAnswer;
+  return {
+    truncatedText: v.truncatedText,
+    ...(answer ? { tokens: billedTokensOf(answer.tokens) } : {}),
+    ...(answer?.servedModel === undefined ? {} : { servedModel: answer.servedModel }),
+  };
+}
+
+/**
+ * What the failure row of a text answer cut at the cap carries beyond any other failure row: the
+ * columns the success row fills from the same response. The cache-read count is also what prices the
+ * row right (without it a cached prompt is priced at the full input price). Nothing for any other
+ * failure: its row is written as before.
+ */
+function cutAnswerRecordOf(
+  v: Extract<Validated, { ok: false }> | undefined,
+): Pick<RecordInput, 'servedModel' | 'finishReason' | 'emptyResponse' | 'cacheReadInputTokens' | 'cacheCreationInputTokens'> {
+  const answer = v?.cutAnswer;
+  if (!answer) return {};
+  return {
+    servedModel: answer.servedModel,
+    finishReason: answer.finishReason,
+    emptyResponse: answerTokens(answer.tokens) === 0,
+    cacheReadInputTokens: answer.tokens.cached,
+    cacheCreationInputTokens: answer.tokens.cacheCreated,
+  };
 }
 
 /** alpha.138 (R2) — does any message of the IR carry a non-empty `parts`? */

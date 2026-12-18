@@ -12,15 +12,17 @@
  *   anthropic-deprecations.md   https://platform.claude.com/docs/en/about-claude/model-deprecations.md
  *   openai-deprecations.md      https://developers.openai.com/api/docs/deprecations.md
  *   openai-model-<id>.md        https://developers.openai.com/api/docs/models/<id>.md   (optional; confirms a display-name row)
- *   google-deprecations.html    https://aistudio.google.com/docs/deprecations
- *   google-changelog.html       https://aistudio.google.com/docs/changelog
+ *   google-deprecations.html    https://aistudio.google.com/docs/deprecations.md   (0.4.12, Amendment A1: the .md address;
+ *                               until 0.4.12 https://aistudio.google.com/docs/deprecations)
+ *   google-changelog.html       https://aistudio.google.com/docs/changelog.md      (0.4.12: the .md address)
  *   deepseek-updates.html       https://api-docs.deepseek.com/updates
  *   deepseek-first-api-call.html https://api-docs.deepseek.com/   (0.4.4, R6: the page titled "Your First API Call"; until
  *                               0.4.3 the file was named deepseek-news.html; 0.4.6, R1: read at the docs' root, which
  *                               serves it, since /news answered 404 on 2026-11-24 — until 0.4.5 the address was /news)
  *   read-times.json            { "<file>": "<ISO UTC time of the curl>" }
  *   google-model-pages.json     0.4.3 (R6): { "<id>": { "status": <HTTP status>, "at": "<ISO UTC time>" } } for each
- *                               changelog row's id — Google's model page https://aistudio.google.com/docs/models/<id>.
+ *                               changelog row's id — Google's model page https://aistudio.google.com/docs/models/<id>.md
+ *                               (0.4.12: the .md address; until 0.4.12 without .md).
  *                               Written by this script with --fetch-model-pages (its only request, a GET per id);
  *                               without the flag the file must already be in <dir>.
  *
@@ -58,13 +60,11 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  oneRowIn,
   quoteOn,
   replacementForm,
   PAGE_URL,
   pageFileOf,
   htmlToText,
-  googlePageRows,
   googleTableRows,
   googleRowCells,
   anthropicStatusRows,
@@ -83,6 +83,8 @@ import {
   sentenceAround,
   googleNotices,
   googleRoute,
+  tableRowOn,
+  definitionOn,
 } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
@@ -317,7 +319,9 @@ const unbacktick = (s) =>
 {
   const fd = 'google-deprecations.html';
   const fc = 'google-changelog.html';
-  const dep = htmlToText(page(fd));
+  // 0.4.12 (R1): the deprecations page in either of its forms (src/ledger-check.mjs googlePageText; until 0.4.12 htmlToText,
+  // which removes the tables of the form of 2026-12-15)
+  const dep = pageTextOf(fd, page(fd));
   const chg = htmlToText(page(fc));
   const readOn = readOnOf(fd);
   const flat = (s) => s.replace(/\s+/g, ' ');
@@ -350,9 +354,9 @@ const unbacktick = (s) =>
     return null;
   }
 
-  // The page's own rows: the text between consecutive `---` separator lines, flattened.
-  const pageRows = googlePageRows(dep);
-  const oneRow = (cells) => oneRowIn(pageRows, cells);
+  // 0.4.12 (R5): a row is one of the page's rows when its cells are that row's cells, one by one (until 0.4.12 `oneRowIn`, a
+  // substring test per cell inside one of the page's `---` segments)
+  const oneRow = (cells) => tableRowOn(dep, cells.join(' | '));
 
   // Deprecations page tables.
   const tableRows = googleTableRows(dep);
@@ -720,8 +724,10 @@ const unbacktick = (s) =>
   const RETIRED =
     'The previous-generation models V4 Flash and V4 Flash Vision Exp have been retired; for compatibility, the model names deepseek-v4-flash and deepseek-v4-flash-vision-exp are temporarily routed to V4.1 Flash.';
   const RENAME = 'Change the model name to deepseek-flash to call the latest V4.1 Flash model.';
+  // 0.4.12: as the page writes it read 2026-12-15T23:25:10Z — the model that serves the legacy names is now
+  // DeepSeek-V4.1-Flash-1214 (until 0.4.11 "…served by DeepSeek-V4.1-Flash-1017…", which the page no longer carries)
   const FIRST_CALL =
-    'The legacy names deepseek-v4-flash and deepseek-v4-flash-vision-exp are still accepted, but the corresponding models have been retired; their requests are served by DeepSeek-V4.1-Flash-1017 and billed at the Flash price.';
+    'The legacy names deepseek-v4-flash and deepseek-v4-flash-vision-exp are still accepted, but the corresponding models have been retired; their requests are served by DeepSeek-V4.1-Flash-1214 and billed at the Flash price.';
   // 0.4.4 (R9): each typed sentence on its page, in one place — the build stops on the first one a saved page no longer carries
   const onPage = (text, file, s) => {
     if (!quoteOn(text, s)) throw new Error(`deepseek: sentence not on ${file}: ${s}`);
@@ -884,8 +890,9 @@ const DEFINITIONS = [
   },
 ];
 const definitions = DEFINITIONS.map(({ provider, word, url, file, quote }) => {
-  const text = file.endsWith('.html') ? htmlToText(page(file)) : page(file);
-  if (!quoteOn(text, quote)) throw new Error(`definition for ${provider} "${word}" not found on ${file}: ${quote}`);
+  // 0.4.12 (R1, R4): the page as every reader reads it; the fine-tune note compared with its link's address
+  const text = pageTextOf(file, page(file));
+  if (!definitionOn(text, quote)) throw new Error(`definition for ${provider} "${word}" not found on ${file}: ${quote}`);
   return { provider, word, url, quote };
 });
 
@@ -943,7 +950,7 @@ const definitions = DEFINITIONS.map(({ provider, word, url, file, quote }) => {
       }
       const heading = t.table.replace(/^## /, '').split(' › ').at(-1);
       const quote = t.line;
-      const ok = file === 'google-deprecations.html' ? oneRowIn(googlePageRows(text), quote.split(' | ')) : quoteOn(text, quote);
+      const ok = file === 'google-deprecations.html' ? tableRowOn(text, quote) : quoteOn(text, quote);
       if (!ok) throw new Error(`second row for ${t.id} not found on ${file}: ${quote}`);
       if (!quoteOn(text, heading)) throw new Error(`the heading "${heading}" of ${t.id}'s second row is not on ${file}`);
       row.secondRow = {

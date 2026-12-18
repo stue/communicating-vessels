@@ -18,7 +18,7 @@ const ROOT = mkdtempSync(join(tmpdir(), 'ledger-drift-test-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 const SCRIPT = join(PKG, 'scripts/ledger-drift.mjs');
 const PAGES = join(PKG, 'tests/fixtures/drift');
-const G = 'https://aistudio.google.com/docs/deprecations';
+const G = 'https://aistudio.google.com/docs/deprecations.md'; // 0.4.12 (Amendment A1): the .md address
 const A = 'https://platform.claude.com/docs/en/about-claude/model-deprecations.md';
 const D = 'https://api-docs.deepseek.com/updates';
 

@@ -22,6 +22,7 @@ import { renderModelFacts } from '../src/model-facts.js';
 import * as check from '../src/ledger-check.mjs';
 import { noRequestRead, readPagesFromDir, type PageRead } from '../src/pages.js';
 import { READ } from './helpers/read.js';
+import { withRows } from './helpers/rows-1211.js';
 import type { LedgerRow } from '../src/lifecycle-types.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -228,9 +229,10 @@ describe('R3 — a callout that gives the shutdown date of a row with no route i
     expect(r.notes.join('\n')).toContain('also named by the notice under "## Lyria models › Preview models": `lyria-3-clip-preview`');
     for (const t of ['4xx', 'BidiGenerateMusic', 'live.music.connect']) expect(r.notes.join('\n')).toContain(`names \`${t}\`, which has no row on any table of the page; not read as an id`);
     expect(r.notes.join('\n')).toContain('names `lyria-3.5`, which has a row elsewhere on the page; read as named beside the row');
-    // the bundled ledger: that notice on that row, and on no other row without a route
-    expect(row('lyria-realtime-exp').notice).toBe(LYRIA_NOTICE);
-    expect(LEDGER.filter((x) => (x as { notice?: string }).notice !== undefined && !x.routesTo).map((x) => x.id)).toEqual(['lyria-realtime-exp']);
+    // the bundled ledger: 0.4.12, read 2026-12-15, the callout is no longer on the page and the row stands under "Deprecated
+    // models" (until 0.4.12 the row carried LYRIA_NOTICE, and was the only row without a route that carried a notice)
+    expect(row('lyria-realtime-exp').notice).toBeUndefined();
+    expect(LEDGER.filter((x) => (x as { notice?: string }).notice !== undefined && !x.routesTo).map((x) => x.id)).toEqual([]);
     expect(row('lyria-3-clip-preview').notice).toBeUndefined();
   });
 
@@ -271,30 +273,36 @@ describe('R3 — a callout that gives the shutdown date of a row with no route i
 
 // ── R4 — what the row holds, and what the card says of it ────────────────
 describe('R4 — a row with a dated notice: the date is a date, the notice is quoted, no word of routing is the check’s', () => {
-  it('the row: `notice` whole, `shutdown` (not `shutdownFloor`), no `routesTo`, the replacement the page’s words', () => {
-    const r = row('lyria-realtime-exp');
-    expect(r).toMatchObject({ word: 'deprecated', shutdown: '2026-12-15', dateText: 'December 15, 2026', replacement: 'None', replacementForm: 'text' });
-    expect(r.shutdownFloor).toBeUndefined();
-    expect(r.routesTo).toBeUndefined();
-  });
+  it('the row: `notice` whole, `shutdown` (not `shutdownFloor`), no `routesTo`, the replacement the page’s words', () =>
+    // 0.4.12: the row as read 2026-12-11 (tests/helpers/rows-1211.ts); the ledger read 2026-12-15 has no dated notice
+    withRows(['lyria-realtime-exp'], () => {
+      const r = row('lyria-realtime-exp');
+      expect(r).toMatchObject({ word: 'deprecated', shutdown: '2026-12-15', dateText: 'December 15, 2026', replacement: 'None', replacementForm: 'text' });
+      expect(r.shutdownFloor).toBeUndefined();
+      expect(r.routesTo).toBeUndefined();
+    }));
 
-  it('the card: the date as a date, the notice above the row, “None” in the page’s words, and no sentence of the check’s own about routing', () => {
-    const f = lineOf('lyria-realtime-exp');
-    expect(f.title).toBe("On Google's own API, `lyria-realtime-exp` is deprecated and shuts down on 2026-12-15; for its replacement the page says “None”");
-    expect(f.detail.startsWith(`The page's notice above the row: “${LYRIA_NOTICE}”`)).toBe(true);
-    expect(f.detail).toContain(`The page's line: “${row('lyria-realtime-exp').quote.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')}”.`);
-    // what the check says in its own words, the page's quotes taken out
-    const own = f.detail.replace(/“[^”]*”/g, '');
-    expect(own).not.toMatch(/rout/i);
-    expect(f.title).not.toMatch(/rout|lyria-3\.5|lyria-3-clip-preview/);
-  });
+  it('the card: the date as a date, the notice above the row, “None” in the page’s words, and no sentence of the check’s own about routing', () =>
+    // 0.4.12: the row as read 2026-12-11 (tests/helpers/rows-1211.ts); the ledger read 2026-12-15 has no dated notice
+    withRows(['lyria-realtime-exp'], () => {
+      const f = lineOf('lyria-realtime-exp');
+      expect(f.title).toBe("On Google's own API, `lyria-realtime-exp` is deprecated and shuts down on 2026-12-15; for its replacement the page says “None”");
+      expect(f.detail.startsWith(`The page's notice above the row: “${LYRIA_NOTICE}”`)).toBe(true);
+      expect(f.detail).toContain(`The page's line: “${row('lyria-realtime-exp').quote.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')}”.`);
+      // what the check says in its own words, the page's quotes taken out
+      const own = f.detail.replace(/“[^”]*”/g, '');
+      expect(own).not.toMatch(/rout/i);
+      expect(f.title).not.toMatch(/rout|lyria-3\.5|lyria-3-clip-preview/);
+    }));
 
-  it('--model-facts: the date, never "not before"; the notice; no "requests routed to"; no replacement id; no "the page has changed since"', () => {
-    const out = renderModelFacts('lyria-realtime-exp', { pages: READ, today: TODAY });
-    expect(out).toContain("- Google's word: **deprecated** (shutdown / discontinuation date 2026-12-15) · replacement, in the page’s words: “None”");
-    expect(out).toContain(`the page's notice above the row: “${LYRIA_NOTICE}”`);
-    for (const not of ['not before', 'earliest', 'requests routed to', 'replacement the page names', 'the page has changed since']) expect(out, not).not.toContain(not);
-  });
+  it('--model-facts: the date, never "not before"; the notice; no "requests routed to"; no replacement id; no "the page has changed since"', () =>
+    // 0.4.12: the row as read 2026-12-11 (tests/helpers/rows-1211.ts); the ledger read 2026-12-15 has no dated notice
+    withRows(['lyria-realtime-exp'], () => {
+      const out = renderModelFacts('lyria-realtime-exp', { pages: READ, today: TODAY });
+      expect(out).toContain("- Google's word: **deprecated** (shutdown / discontinuation date 2026-12-15) · replacement, in the page’s words: “None”");
+      expect(out).toContain(`the page's notice above the row: “${LYRIA_NOTICE}”`);
+      for (const not of ['not before', 'earliest', 'requests routed to', 'replacement the page names', 'the page has changed since']) expect(out, not).not.toContain(not);
+    }));
 });
 
 // ── R5, R6 — OpenAI's sentences on fine-tunes, as the page writes them on 2026-12-11 ──
@@ -333,37 +341,43 @@ describe('Amendment A, ruling 2 — a date that is the day the page was read is 
   // gpt-5's row: OpenAI's upcoming table, word Deprecated, date Dec 11, 2026, the page read 2026-12-11 (its readOn)
   const offline = noRequestRead();
   const titleOf = (id: string, pages: PageRead, today: string) => about(runCheck(one(id), { pages, today }).findings, id)[0]!.title;
-  it('the row dated the read day, run on that day, says the date and neither "before this read" nor "was shut down"', () => {
-    expect(row('gpt-5').readOn).toBe('2026-12-11');
-    expect(row('gpt-5').shutdown).toBe('2026-12-11');
-    for (const pages of [READ, offline]) {
-      const t = titleOf('gpt-5', pages, '2026-12-11');
-      expect(t).toBe("On OpenAI's own API, `gpt-5` is deprecated and shuts down on 2026-12-11; its page names `gpt-6.2-sol`");
-      expect(t).not.toContain('before this read');
-      expect(t).not.toContain('was shut down');
-    }
-  });
-  it('the same row run a day later says the date with its distance, and still not "was shut down"', () => {
-    for (const pages of [READ, offline]) {
-      const t = titleOf('gpt-5', pages, '2026-12-12');
-      expect(t).toBe(
-        "On OpenAI's own API, `gpt-5` is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run; its page names `gpt-6.2-sol`",
-      );
-      expect(t).not.toContain('before this read');
-      expect(t).not.toContain('was shut down');
-    }
-  });
-  it('a row dated the day before the read day says what it said on main: the date, before this read', () => {
-    const r = row('gpt-5');
-    const kept = r.shutdown;
-    r.shutdown = '2026-12-10';
-    try {
-      for (const today of ['2026-12-11', '2026-12-12'])
-        expect(titleOf('gpt-5', READ, today)).toBe(
-          "On OpenAI's own API, `gpt-5` is deprecated, with a shutdown date of 2026-12-10, before this read; its page names `gpt-6.2-sol`",
+  it('the row dated the read day, run on that day, says the date and neither "before this read" nor "was shut down"', () =>
+    // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts); read 2026-12-15 it is under "Past deprecations"
+    withRows(['gpt-5'], () => {
+      expect(row('gpt-5').readOn).toBe('2026-12-11');
+      expect(row('gpt-5').shutdown).toBe('2026-12-11');
+      for (const pages of [READ, offline]) {
+        const t = titleOf('gpt-5', pages, '2026-12-11');
+        expect(t).toBe("On OpenAI's own API, `gpt-5` is deprecated and shuts down on 2026-12-11; its page names `gpt-6.2-sol`");
+        expect(t).not.toContain('before this read');
+        expect(t).not.toContain('was shut down');
+      }
+    }));
+  it('the same row run a day later says the date with its distance, and still not "was shut down"', () =>
+    // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts); read 2026-12-15 it is under "Past deprecations"
+    withRows(['gpt-5'], () => {
+      for (const pages of [READ, offline]) {
+        const t = titleOf('gpt-5', pages, '2026-12-12');
+        expect(t).toBe(
+          "On OpenAI's own API, `gpt-5` is deprecated, and its page gives a shutdown date of 2026-12-11, a date 1 day before this run; its page names `gpt-6.2-sol`",
         );
-    } finally {
-      r.shutdown = kept;
-    }
-  });
+        expect(t).not.toContain('before this read');
+        expect(t).not.toContain('was shut down');
+      }
+    }));
+  it('a row dated the day before the read day says what it said on main: the date, before this read', () =>
+    // 0.4.12: gpt-5 as read 2026-12-11 (tests/helpers/rows-1211.ts); read 2026-12-15 it is under "Past deprecations"
+    withRows(['gpt-5'], () => {
+      const r = row('gpt-5');
+      const kept = r.shutdown;
+      r.shutdown = '2026-12-10';
+      try {
+        for (const today of ['2026-12-11', '2026-12-12'])
+          expect(titleOf('gpt-5', READ, today)).toBe(
+            "On OpenAI's own API, `gpt-5` is deprecated, with a shutdown date of 2026-12-10, before this read; its page names `gpt-6.2-sol`",
+          );
+      } finally {
+        r.shutdown = kept;
+      }
+    }));
 });

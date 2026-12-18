@@ -3,7 +3,7 @@
  * ledger-drift.mjs (0.4.2, R2) — can be run on any day: for each row of the lifecycle ledger, is the
  * line it quotes still on the page it cites? Read-only. It uses the generator's own checks — since
  * 0.4.3 in the package's source (src/ledger-check.mjs: `rowTests` for what a row rests on,
- * `quoteStands` — `oneRowIn` for a Google table row, `quoteOn` for every other quote), the same
+ * `quoteStands` — since 0.4.12 `tableRowOn` for a Google table row, cell by cell, `quoteOn` for every other quote), the same
  * functions the shipped check reads its pages with at run time — never a second matcher.
  *
  *   node scripts/ledger-drift.mjs --pages <dir> [--ledger <file>]
@@ -48,7 +48,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, quoteOn, googleTableRows, googleRowCells } from '../src/ledger-check.mjs';
+import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, definitionOn, googleTableRows, googleRowCells } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
 const arg = (n) => {
@@ -233,7 +233,8 @@ if (DEFINITIONS) {
       notChecked.set(f, (notChecked.get(f) ?? 0) + 1);
       continue;
     }
-    if (!quoteOn(text, d.quote)) {
+    // 0.4.12 (R4): links reduced to their text, except the fine-tune note's, whose address is read (definitionOn)
+    if (!definitionOn(text, d.quote)) {
       defsMoved++;
       defLines.push(`MOVED definition ${d.provider} "${d.word}" — ${d.url}\n  ledger: ${d.quote}\n  page now: not on the page`);
     }

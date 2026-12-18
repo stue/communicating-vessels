@@ -5,7 +5,7 @@
  * 2026-11-20. Each behaviour was seen red on 0.4.4's code (main 254e399) before it was built; the filing's foot
  * carries those runs.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { LEDGER, LEDGER_DEFINITIONS } from '../src/lifecycle-ledger.js';
 import { fineTuneNoteTies } from '../src/ledger-check.mjs';
 import { noRequestRead, type PageRead } from '../src/pages.js';
 import { READ } from './helpers/read.js';
+import { setRows } from './helpers/rows-1211.js';
 
 const TODAY = '2026-11-20';
 const card = (e: Extract, pages: PageRead = READ, today = TODAY) => runCheck(e, { pages, today }).card;
@@ -70,6 +71,13 @@ describe('R5 — `ft:<base>:…` prints the base’s lifecycle line with both na
 
 // ── R6 — a date is printed beside the id it belongs to ─────────────────────
 describe('R6 — a row matched by display name is never Certain, and its title says whose word and whose date', () => {
+  // 0.4.12: the four rows as read 2026-12-11 (tests/helpers/rows-1211.ts). OpenAI's page read 2026-12-15 names each alias by
+  // its id in its row (`gpt-4o`, `gpt-4o-2024-08-06`, …), so the bundled ledger has no display-name row; the rule is kept.
+  let restore = () => {};
+  beforeAll(() => {
+    restore = setRows(['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini']);
+  });
+  afterAll(() => restore());
   for (const id of ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini']) {
     it(id, () => {
       const fs = about(findings(one(id)), id);

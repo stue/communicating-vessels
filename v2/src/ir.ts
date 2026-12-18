@@ -1906,6 +1906,20 @@ export interface CallAttempt {
    * other row.
    */
   truncatedText?: string;
+  /**
+   * On a `max_tokens_on_text_output` row only, beside `truncatedText`: the usage
+   * the provider returned for the cut answer, which it billed. The same counts as
+   * `CallResult.response.tokens` gives a served one (`output` includes the
+   * thinking on the Google wire); `cached` and `thinking` are absent where the
+   * provider gave none. Absent on every other row.
+   */
+  tokens?: { input: number; output: number; cached?: number; thinking?: number };
+  /**
+   * On a `max_tokens_on_text_output` row only, beside `tokens`: the model id the
+   * provider reported for the cut answer, as `CallResult.servedModel` gives it for
+   * a served one. Absent where the provider reported none, and on every other row.
+   */
+  servedModel?: string;
 }
 
 /**
@@ -2261,7 +2275,11 @@ export interface RecordInput {
   latencyMs: number;
   /** True iff the call returned a usable response. */
   success: boolean;
-  /** True iff the call returned 0 output tokens despite success. */
+  /**
+   * True when the answer's own tokens are zero (the billed output less its thinking), on a success row, and on
+   * the failure row of a text answer cut at the cap (`CallOptions.lengthIsFailure`). False on every other
+   * failure row. When omitted, record() writes `success && tokensOut === 0`.
+   */
   emptyResponse?: boolean;
   /** Provider error code if any. */
   errorType?: string;

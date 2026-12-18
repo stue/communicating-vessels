@@ -58,9 +58,12 @@ describe('R1 — a cliff line is worded from the cliff', () => {
     expect(f.confidence).toBe('likely');
     expect(f.detail).not.toContain(QUALITY);
     // 0.4.3 (R8): alpha.134's reason (v2/src/profiles.ts, the gpt-6-luna profile)
-    expect(f.detail).toContain("rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, probed 2026-11-12, n=1; reasoning_effort 'none' → 200 with the tool call): ");
+    // 0.4.12 (R8): alpha.141 words it for a reader outside: "tested 2026-11-12, 1 call" (until 0.4.12: "probed 2026-11-12, n=1")
+    expect(f.detail).toContain("rejects function tools with reasoning_effort on /v1/chat/completions (HTTP 400, tested 2026-11-12, 1 call; reasoning_effort 'none' → 200 with the tool call): ");
     expect(f.detail).toContain('It is about one endpoint, `/v1/chat/completions`: it says nothing about the model reached another way.');
     expect(f.detail).toContain("If you call this model through `@warmdrift/kgauto-compiler`, it turns the model's thinking off for the request.");
+    // 0.4.12 (Amendment A6): alpha.141's reason gives its count as "1 call", not "n=1"; the engine reads both wordings, so the
+    // clause stays as it was on alpha.134
     expect(f.detail).toContain('Evidence: a test reproduced the problem, last run 2026-11-12, on 1 call (the count its reason gives).');
     expect(f.detail).toContain('This site offers 30 tools, over the line.');
     // 0.4.4 (R1): in words (until 0.4.3: "the catalog's cliff rule (evidence: probed, confirmed, 2026-11-12) vs this site's tool count")
@@ -171,7 +174,8 @@ describe('R1 — a cliff line is worded from the cliff', () => {
       }
     }
     // 22 bundled cliffs in 2.0.0-alpha.134 (18 in alpha.133), 10 on a metric the check reads; a sweep that fires none is not a test.
-    expect(fired).toBe(10);
+    // 0.4.12 (R8): 23 in alpha.141, 11 on a metric the check reads (gpt-6.1-terra's tool count; until 0.4.12: 10)
+    expect(fired).toBe(11);
   });
 });
 
@@ -204,7 +208,7 @@ describe('Amendment A1 — no internal application’s name on a stranger’s ca
     }
     // 22 bundled cliffs in 2.0.0-alpha.134; none of their reasons names one of our applications (alpha.133: 2 of 18 did —
     // claude-haiku-4-5 and gemini-2.5-flash — and the compiler fixed them at the source).
-    expect(rendered).toBe(22);
+    expect(rendered).toBe(23); // 0.4.12 (R8): alpha.141's 23 (until 0.4.12, alpha.134: 22)
     expect(guarded).toBe(0);
   });
 
@@ -237,7 +241,7 @@ describe('Amendment A1 — no internal application’s name on a stranger’s ca
         expect(named(r.card), p.id).toEqual([]);
       }
     }
-    expect(fired).toBe(10);
+    expect(fired).toBe(11); // 0.4.12 (R8): alpha.141 (until 0.4.12, alpha.134: 10)
   });
 
   it('the haiku-4-5 line keeps its action and its evidence, and (alpha.134) quotes its reason, which names no application', async () => {
@@ -410,13 +414,14 @@ describe('R7 — the share path says what it stores', () => {
 });
 
 describe('R9 — version, changelog, readme', () => {
-  it('the changelog opens on 0.4.11; the version field moved with it', () => {
+  it('the changelog opens on 0.4.12; the version field moved with it', () => {
+    // 0.4.12 (R9): the builder moved the field and the changelog's first row together (until 0.4.12: 0.4.11)
     // 0.4.11 (R8): the builder moved the field and the changelog's first row together (until 0.4.11: 0.4.10)
     // 0.4.10 (R5): the builder moved the field and the changelog's first row together (until 0.4.10: 0.4.9, moved by the seat)
     // 0.4.9 (R7): the work block that built 0.4.9 may not write the version field of package.json (its close refuses it), so
     // the seat moved the field to 0.4.9 with this line on 2026-12-03, before the publish (was: the field stays 0.4.8 until the seat moves it, with this line, before the publish) (until 0.4.9 the field and the
     // changelog's first row were moved together: 0.4.8, R8; until 0.4.8: 0.4.7; until 0.4.7: 0.4.6; until 0.4.6: 0.4.5)
-    expect(pkg.version).toBe('0.4.11');
+    expect(pkg.version).toBe('0.4.12');
     const log = readFileSync(join(PKG_DIR, 'CHANGELOG.md'), 'utf8');
     // 0.4.4 Amendment B2: dated the day the ledger was read and the release ships (0.4.7: the ledger read 2026-11-25; 0.4.6: 2026-11-24; 0.4.5: 2026-11-20)
     // 0.4.8: the day the ledger was rebuilt with the notices, from the pages read 2026-11-25; Google's deprecations page read
@@ -424,7 +429,8 @@ describe('R9 — version, changelog, readme', () => {
     // 0.4.9: the day the ledger was read, 2026-12-03 (until 0.4.9: '## 0.4.8 — 2026-11-27')
     // 0.4.10: the day the door line was built; the ledger is unchanged (until 0.4.10: '## 0.4.9 — 2026-12-03')
     // 0.4.11: the day the ledger was read again, 2026-12-11 (until 0.4.11: '## 0.4.10 — 2026-12-08')
-    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.11 — 2026-12-11');
+    // 0.4.12: the day the ledger was read again, 2026-12-15 (until 0.4.12: '## 0.4.11 — 2026-12-11')
+    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.12 — 2026-12-15');
   });
 
   it("the README's example card is this build's output on the stored example extract, byte for byte", async () => {
