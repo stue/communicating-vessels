@@ -61,7 +61,7 @@ import {
   type Resolution,
 } from './lifecycle.js';
 import type { LedgerRow, DefinitionWord } from './lifecycle-types.js';
-import { rowPages, unlinked, unanchored, fineTuneNoteTies, noticeHolds } from './ledger-check.mjs';
+import { rowPages, unlinked, unanchored, fineTuneNoteTies, noticeHolds, routesExistingProjectsOnly } from './ledger-check.mjs';
 import {
   unreadAll,
   NOT_READ_BY_CALLER,
@@ -665,6 +665,8 @@ function ledgerLine(a: {
   const floorPassed = (d: string | undefined) => d !== undefined && daysUntil(a.today, d) < 0;
   const on = `On ${P}'s own API, ${shown}`;
   const display = displayNameRow(row);
+  // 0.4.13: whose requests route — every one, or only those from existing projects where the page's sentence on the route says so
+  const whose = routesExistingProjectsOnly(row) ? 'requests from existing projects' : 'its requests';
   let title: string;
   if (display) return displayNameLine({ ...a, display });
   switch (row.word) {
@@ -687,8 +689,8 @@ function ledgerLine(a: {
     case 'rerouted':
       title =
         date && lapsed(date)
-          ? `${on}: its page gives ${date}, ${ago(date)}, as the day its requests route to \`${row.routesTo}\``
-          : `${on} has its requests routed to \`${row.routesTo}\`${date && !past ? ` from ${date}` : ''}`;
+          ? `${on}: its page gives ${date}, ${ago(date)}, as the day ${whose} route to \`${row.routesTo}\``
+          : `${on} has ${whose} routed to \`${row.routesTo}\`${date && !past ? ` from ${date}` : ''}`;
       break;
     case 'scheduled for shutdown':
       // 0.4.9 (R4): a floor before the run carries its distance whether or not it was past on the day the page was read
@@ -720,8 +722,8 @@ function ledgerLine(a: {
       if (row.routesTo) {
         title =
           date && lapsed(date)
-            ? `${on} is deprecated; its page gives ${date}, ${ago(date)}, as the day its requests route to \`${row.routesTo}\``
-            : `${on} is deprecated; ${date && !past ? `from ${date} its requests route to` : 'its requests are routed to'} \`${row.routesTo}\``;
+            ? `${on} is deprecated; its page gives ${date}, ${ago(date)}, as the day ${whose} route to \`${row.routesTo}\``
+            : `${on} is deprecated; ${date && !past ? `from ${date} ${whose} route to` : `${whose} are routed to`} \`${row.routesTo}\``;
       } else if (date) {
         title = past
           ? `${on} is deprecated, with a shutdown date of ${date}, before this read`

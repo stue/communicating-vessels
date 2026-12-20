@@ -389,7 +389,7 @@ describe('Amendment A6 — the card keeps the count a cliff rests on', () => {
     let counted = 0;
     for (const p of allProfiles())
       for (const c of p.cliffs) {
-        // no field of the cliff or its evidence carries a count in alpha.141 (if one appears, the engine must read it first)
+        // no field of the cliff or its evidence carries a count in alpha.142 (if one appears, the engine must read it first)
         expect(Object.keys(c.evidence ?? {}).filter((k) => !['class', 'lastProbed', 'verdict', 'probeRunId'].includes(k)), p.id).toEqual([]);
         const n = countOf(c.reason);
         const d = cliffLine(p.id, c, c.threshold + 1).detail;
@@ -400,7 +400,7 @@ describe('Amendment A6 — the card keeps the count a cliff rests on', () => {
         counted++;
         expect(d, p.id).toContain(`, on ${n} ${n === '1' ? 'call' : 'calls'} (the count its reason gives)`);
       }
-    expect(counted).toBe(3); // alpha.141: gpt-6.1-terra, gpt-6-luna, gpt-5.6-luna, each "1 call"
+    expect(counted).toBe(3); // alpha.142, as alpha.141: gpt-6.1-terra, gpt-6-luna, gpt-5.6-luna, each "1 call"
   });
 
   it('both wordings, and neither', async () => {

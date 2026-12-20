@@ -16,7 +16,7 @@ Fine-tuned versions of the models listed above follow the same shutdown schedule
 
 ## Update to OpenAI’s self-serve fine-tuning
 
-You can continue to use each model ID for inference through the Chat Completions and Responses APIs until its base model shuts down.
+You can still [list the models your project can access](https://developers.openai.com/api/reference/resources/models/methods/list) and [use each fine-tuned model for inference](https://developers.openai.com/api/docs/guides/supervised-fine-tuning.md#try-using-your-fine-tuned-model) until its base model shuts down.
 
 ## Past deprecations
 

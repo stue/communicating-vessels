@@ -30,8 +30,8 @@ const DRIFT = join(PKG, 'scripts/ledger-drift.mjs');
 const ROOT = mkdtempSync(join(tmpdir(), 'check-048-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
-/** The day of the release's read (the record's pages were read 2026-12-15T23:45Z; until 0.4.12 2026-12-11T07:08Z; until 0.4.11 2026-12-03T13:02Z; until 0.4.9 2026-11-25T09:06Z). */
-const TODAY = '2026-12-15'; // 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+/** The day of the release's read (the record's pages were read 2026-12-20T07:18Z; until 0.4.13 2026-12-15T23:45Z; until 0.4.12 2026-12-11T07:08Z; until 0.4.11 2026-12-03T13:02Z; until 0.4.9 2026-11-25T09:06Z). */
+const TODAY = '2026-12-20'; // 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const DEP = 'https://aistudio.google.com/docs/deprecations.md'; // 0.4.12 (Amendment A1): the .md address
 const one = (model: string): Extract =>
@@ -44,19 +44,25 @@ const row = (id: string) => LEDGER.find((r) => r.id === id)! as LedgerRow & { no
  * The two notices as Google's page carries them, links reduced to their text — 0.4.9: as read 2026-12-03T13:02:50Z (sha256
  * cdc6c4ff…), in the present tense and with no date (until 0.4.9 the page of 2026-11-27T09:35:10Z, sha256 4518e0d1…:
  * "Effective December 1, 2026, all API requests to … will automatically route to … and be billed at … rates").
+ * 0.4.13: as read 2026-12-20T07:18:47Z (sha256 0732d1de…), with two sentences on the billing of grounding that the page read
+ * 2026-12-15 did not have.
  */
 const PRO_NOTICE =
-  '`gemini-2.5-pro` is deprecated and is no longer available to select in Google AI Studio. API requests to `gemini-2.5-pro` automatically route to the replacement model, `gemini-3.8-flash`, at Gemini 3.8 Flash rates. Update your model string to `gemini-3.8-flash` and review the breaking API changes in the Gemini 3.8 Flash migration guide.';
+  '`gemini-2.5-pro` is deprecated and is no longer available to select in Google AI Studio. API requests to `gemini-2.5-pro` automatically route to the replacement model, `gemini-3.8-flash`, at Gemini 3.8 Flash rates. Grounding with Google Search and Grounding with Google Maps also switch from per-prompt to per-query billing, and one prompt can run several queries. See Counting billed search queries. Update your model string to `gemini-3.8-flash` and review the breaking API changes in the Gemini 3.8 Flash migration guide.';
 const FLASH_NOTICE =
-  '`gemini-2.5-flash` is deprecated and is no longer available to select in Google AI Studio. API requests to `gemini-2.5-flash` automatically route to the replacement model, `gemini-3.5-flash-lite`, at Gemini 3.5 Flash-Lite rates. Update your model string to `gemini-3.5-flash-lite` and review the breaking API changes in the Gemini 3.5 Flash-Lite migration guide. Access to `gemini-2.5-flash-lite` requires prior Gemini 2.5 model usage. `gemini-2.5-flash-lite` is not deprecated and remains available through the API until further notice.';
+  '`gemini-2.5-flash` is deprecated and is no longer available to select in Google AI Studio. API requests to `gemini-2.5-flash` automatically route to the replacement model, `gemini-3.5-flash-lite`, at Gemini 3.5 Flash-Lite rates. Grounding with Google Search and Grounding with Google Maps also switch from per-prompt to per-query billing, and one prompt can run several queries. See Counting billed search queries. Update your model string to `gemini-3.5-flash-lite` and review the breaking API changes in the Gemini 3.5 Flash-Lite migration guide. Access to `gemini-2.5-flash-lite` requires prior Gemini 2.5 model usage. `gemini-2.5-flash-lite` is not deprecated and remains available through the API until further notice.';
 
-/** The Pro callout as the page writes it (markup kept), for a page made here (0.4.9: as read 2026-12-03). */
+/** The Pro callout as the page writes it (markup kept), for a page made here (0.4.13: as read 2026-12-20; until 0.4.13 as read 2026-12-03). */
 const PRO_CALLOUT = `{% callout type="caution" %}
 \`gemini-2.5-pro\` is deprecated and is no longer available to select in Google AI
 Studio. API requests to \`gemini-2.5-pro\` automatically route to the replacement
 model, [\`gemini-3.8-flash\`](/docs/models/gemini-3.8-flash), at
-[Gemini 3.8 Flash rates](/docs/pricing#gemini-3.8-flash). Update your model
-string to \`gemini-3.8-flash\` and review the breaking API changes in the
+[Gemini 3.8 Flash rates](/docs/pricing#gemini-3.8-flash).
+Grounding with Google Search and Grounding with Google Maps also switch from
+per-prompt to per-query billing, and one prompt can run several queries. See
+[Counting billed search queries](/docs/google-search#counting-billed-search-queries).
+Update your model string to \`gemini-3.8-flash\` and review the breaking API
+changes in the
 [Gemini 3.8 Flash migration guide](/docs/whats-new-gemini-3.8#migrate-to-gemini-3-8-flash).
 {% /callout %}`;
 
@@ -287,7 +293,7 @@ describe('R3 — the card quotes the notice above a routed row, introduced as th
   it('page not read (--offline): the notice as this version read it, and the sentence that says the page was not read', () => {
     const f = lineOf('gemini-2.5-pro', OFFLINE);
     expect(f.detail).toBe(
-      `The page's notice above the row: “${PRO_NOTICE}”${proRow()} This is Google's Gemini deprecations page as this version of the check read it on 2026-12-15, the day of this run; it was not read in this run (--offline).`, // 0.4.12 (until 0.4.12: 2026-12-11)
+      `The page's notice above the row: “${PRO_NOTICE}”${proRow()} This is Google's Gemini deprecations page as this version of the check read it on 2026-12-20, the day of this run; it was not read in this run (--offline).`, // 0.4.13 (until 0.4.13: 2026-12-15)
     );
   });
 
@@ -355,9 +361,9 @@ describe('R5 — a notice is confirmed like a row: no longer on the page, the ca
     expect(st.state === 'changed' && st.gone.map((g) => g.what)).toEqual(['notice']);
     const f = lineOf('gemini-2.5-pro', read, '2026-12-13');
     expect(f.confidence).toBe('likely');
-    expect(f.title).toBe(`As read on 2026-12-15 (the page has changed since): ${proTitle}`); // 0.4.12 (until 0.4.12: 2026-12-11)
+    expect(f.title).toBe(`As read on 2026-12-20 (the page has changed since): ${proTitle}`); // 0.4.13 (until 0.4.13: 2026-12-15)
     expect(f.detail).toBe(
-      `The page's line: “${row('gemini-2.5-pro').quote}”. This line quotes the row: the notice above it on Google's Gemini deprecations page, as read on 2026-12-15, is not on the page as read in this run (2026-12-13 09:35 UTC). Read the page before acting on the date: ${DEP}. A newer version of the check carries a newer read.`,
+      `The page's line: “${row('gemini-2.5-pro').quote}”. This line quotes the row: the notice above it on Google's Gemini deprecations page, as read on 2026-12-20, is not on the page as read in this run (2026-12-13 09:35 UTC). Read the page before acting on the date: ${DEP}. A newer version of the check carries a newer read.`,
     );
     expect(f.detail).not.toContain('Flash rates');
   });
@@ -402,7 +408,7 @@ describe('R5 — a notice is confirmed like a row: no longer on the page, the ca
     const moved = spawnSync(process.execPath, [DRIFT, '--pages', pages(false), '--ledger', ledger], { encoding: 'utf8' });
     expect(moved.status).toBe(1);
     expect(moved.stdout).toContain('MOVED google gemini-2.5-pro');
-    expect(moved.stdout).toContain(`ledger notice (read 2026-12-15): ${PRO_NOTICE}`); // 0.4.12 (until 0.4.12: 2026-12-11)
+    expect(moved.stdout).toContain(`ledger notice (read 2026-12-20): ${PRO_NOTICE}`); // 0.4.13 (until 0.4.13: 2026-12-15)
     const lines = moved.stdout.trimEnd().split('\n');
     expect(lines.at(-2)).toBe('1 notice moved — 1 notice checked of 1');
     expect(lines.at(-1)).toBe('1 row moved (google 1) — 1 rows checked of 1');
@@ -414,7 +420,7 @@ const priceOf = (id: string) => /- price: (\$[\d.]+\/M input · \$[\d.]+\/M outp
 describe('R4 — `--model-facts` quotes the notice, and its price line points at it', () => {
   it('gemini-2.5-pro: the source line quotes the notice; the price line says whose figure it is and quotes the notice’s billing sentence', () => {
     const out = renderModelFacts('gemini-2.5-pro', { pages: READ, today: TODAY });
-    expect(out).toContain(`- source: ${DEP} (read in this run, 2026-12-15 23:45 UTC) — the page's notice above the row: “${PRO_NOTICE}”`); // 0.4.12 (until 0.4.12: 2026-12-11 07:08)
+    expect(out).toContain(`- source: ${DEP} (read in this run, 2026-12-20 07:18 UTC) — the page's notice above the row: “${PRO_NOTICE}”`); // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
     expect(out).toContain(
       // 0.4.9: the sentence that names the rates, which no longer says "billed at" (src/model-facts.ts billedAt)
       `- price: ${priceOf('gemini-2.5-pro')} (the catalog's figure for this id); the notice quoted above says: “API requests to \`gemini-2.5-pro\` automatically route to the replacement model, \`gemini-3.8-flash\`, at Gemini 3.8 Flash rates.” · the catalog's figure for \`gemini-3.8-flash\`: ${priceOf('gemini-3.8-flash')}`,
@@ -430,7 +436,7 @@ describe('R4 — `--model-facts` quotes the notice, and its price line points at
   it('a notice no longer on the page: the row quoted, the line says so, and the price line is the catalog’s alone', () => {
     const out = renderModelFacts('gemini-2.5-pro', { pages: readWithGoogle(proPage(false)), today: '2026-12-13' });
     expect(out).toContain(
-      `- source: ${DEP} (read 2026-12-15; the page has changed since — it no longer carries the notice above this row as it was read, so read the page before acting on the date) — “${row('gemini-2.5-pro').quote}”`,
+      `- source: ${DEP} (read 2026-12-20; the page has changed since — it no longer carries the notice above this row as it was read, so read the page before acting on the date) — “${row('gemini-2.5-pro').quote}”`,
     );
     expect(out).toContain(`- price: ${priceOf('gemini-2.5-pro')}\n`);
     expect(out).not.toContain('Flash rates');
@@ -478,7 +484,8 @@ function allowedTitles(r: LedgerRow, today: string): string[] {
         ]
       : []),
   ];
-  return t.map((x) => x + repl);
+  // 0.4.13: the one row whose page limits the route to existing projects is said with that limit in every template, and only so
+  return t.map((x) => (r.id === 'gemini-4-argon' ? x.replace('its requests', 'requests from existing projects') : x) + repl);
 }
 describe('R6 — a routed row’s line is the exact templates and the page’s quoted words, nothing else', () => {
   const routed = LEDGER.filter((r) => r.routesTo);

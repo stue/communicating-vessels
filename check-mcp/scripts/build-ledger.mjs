@@ -54,6 +54,9 @@
  * cell whose route word is negated ("with no automatic rerouting") is no route, and one that holds "rout" in neither form
  * stops the generator. (R3, R4): a callout that names rows with no route is the notice of each whose shutdown date it gives
  * with the id in one sentence; such a row carries it whole as `notice` and its date as `shutdown`, not `shutdownFloor`.
+ * 0.4.13 (R3): a table's model cell is read by one function (src/ledger-check.mjs `modelCell`): a code span followed by a
+ * parenthesis that holds one code span is an id and the page's qualifier of it (kept on the row as `qualifier`), and a cell of
+ * a form it does not know stops the generator with the cell and its row printed, before any row is written.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -77,6 +80,8 @@ import {
   wordOn,
   unlinked,
   tableIds,
+  modelCell,
+  modelCellStops,
   pageWordMisses,
   fineTuneNoteTie,
   fineTuneNoteTies,
@@ -85,6 +90,7 @@ import {
   googleRoute,
   tableRowOn,
   definitionOn,
+  TABLE_ID,
 } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
@@ -115,6 +121,15 @@ const PRINT = args.includes('--print');
       console.error(`stop: ${f} is not the page this version reads — it lacks ${missing.join('; ')}. No ledger written.`);
       process.exit(1);
     }
+  }
+  // 0.4.13 (R3): every model cell of the tables is a form this version reads
+  const cells = ['anthropic-deprecations.md', 'openai-deprecations.md', 'google-deprecations.html'].flatMap((f) =>
+    modelCellStops(f, pageTextOf(f, readFileSync(join(PAGES, f), 'utf8'))).map((s) => `${f}: ${s}`),
+  );
+  if (cells.length) {
+    for (const s of cells) console.error(`stop: ${s}`);
+    console.error(`stop: ${cells.length} model cell(s) are not a form this version reads. No ledger written.`);
+    process.exit(1);
   }
 }
 
@@ -217,6 +232,7 @@ const unbacktick = (s) =>
     const retired = !!h.note;
     push({
       id,
+      qualifier: h.qualifier,
       provider: 'anthropic',
       word: retired ? 'retired' : 'deprecated',
       // 0.4.7 (R1): the page's sentence, or (no sentence under the heading) the history table's column name, which is on
@@ -253,7 +269,9 @@ const unbacktick = (s) =>
       log.push(`openai: skip non-model cell "${cell}" (${section})`);
       continue;
     }
-    const ids = [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((id) => /^[a-z0-9][a-z0-9.:-]*$/i.test(id));
+    // 0.4.13 (R3): by modelCell (until 0.4.13 every code span of the cell)
+    const { ids: spans, qualifier } = modelCell(cell);
+    const ids = spans.filter((id) => TABLE_ID.test(id));
     if (ids.length === 0) continue;
     const dateText = cells[iDate];
     const shutdown = isoOf(dateText);
@@ -271,6 +289,7 @@ const unbacktick = (s) =>
     // joined to a cell (until 0.4.7 the `pageWord` of every upcoming row, "Upcoming deprecations: Deprecated") is this check's.
     const joined = `${heading}${where ? `: ${where}` : ''}`;
     const base = {
+      qualifier,
       provider: 'openai',
       word,
       pageWord: status ?? section ?? heading,
@@ -365,12 +384,13 @@ const unbacktick = (s) =>
   for (const r of tableRows) {
     const cells = googleRowCells(r);
     const [model, , shutdownText, replCell] = cells;
-    const idm = /`([^`]+)`/.exec(model ?? '');
-    if (!idm) {
+    // 0.4.13 (R3): by modelCell (until 0.4.13 the cell's first code span, its others dropped without a word)
+    const { ids, qualifier } = modelCell(model);
+    if (ids.length === 0) {
       header = r.cells.map((c) => c.trim()); // header row
       continue;
     }
-    const id = idm[1];
+    const id = ids[0];
     const deprecatedSection = /^Deprecated (models|agents)/.test(r.h3 ?? '');
     // 0.4.11 (R2): the one route reading (src/ledger-check.mjs googleRoute; until 0.4.11 `/rout/i` here, so "with no automatic
     // rerouting" routed the row to the first code-marked token of its cell, its own id). A cell that holds "rout" in neither
@@ -437,6 +457,7 @@ const unbacktick = (s) =>
       : undefined;
     push({
       id,
+      qualifier,
       provider: 'google',
       word,
       ...(pageWord !== undefined ? { pageWord } : {}),
@@ -834,15 +855,17 @@ const DEFINITIONS = [
     quote:
       'Fine-tuned versions of the [legacy GPT models shut down in October 2026](https://developers.openai.com/api/docs/deprecations.md#2026-04-22-legacy-gpt-model-snapshots) followed the same shutdown schedule as their underlying base models.',
   },
-  // 0.4.11 (R6): the page's present sentence, under "## Update to OpenAI’s self-serve fine-tuning" (read
-  // 2026-12-11T07:08:26Z); until 0.4.10 "You can continue to run inference on each existing fine-tuned model until OpenAI
-  // retires its underlying base model.", which the page no longer carries. Read and checked, not printed.
+  // 0.4.13 (R2): the page's present sentence, under "## Update to OpenAI’s self-serve fine-tuning", as the page writes it, its
+  // links kept (read 2026-12-20T07:18:47Z); until 0.4.12 "You can continue to use each model ID for inference through the Chat
+  // Completions and Responses APIs until its base model shuts down.", which the page no longer carries: it names no API now.
+  // Read and checked, not printed.
   {
     provider: 'openai',
     word: 'existing fine-tuned models',
     url: URL.openai,
     file: 'openai-deprecations.md',
-    quote: 'You can continue to use each model ID for inference through the Chat Completions and Responses APIs until its base model shuts down.',
+    quote:
+      'You can still [list the models your project can access](https://developers.openai.com/api/reference/resources/models/methods/list) and [use each fine-tuned model for inference](https://developers.openai.com/api/docs/guides/supervised-fine-tuning.md#try-using-your-fine-tuned-model) until its base model shuts down.',
   },
   // 0.4.11 (R5): as the page writes it read 2026-12-11T07:08:26Z — its link's address gained ".md"
   {

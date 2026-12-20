@@ -48,7 +48,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, definitionOn, googleTableRows, googleRowCells } from '../src/ledger-check.mjs';
+import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, definitionOn, googleTableRows, googleRowCells, modelCell } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
 const arg = (n) => {
@@ -179,14 +179,15 @@ function currentLines(row) {
     if (!out.includes(f)) out.push(f);
   };
   if (url === PAGE_URL.google) {
-    for (const r of googleTableRows(text).filter((t) => (t.cells[0] ?? '').includes(`\`${id}\``)))
+    for (const r of googleTableRows(text).filter((t) => modelCell(t.cells[0]).ids.includes(id)))
       add(`${googleRowCells(r).join(' | ')}   (${r.h2}${r.h3 ? ` › ${r.h3}` : ''})`);
   }
   const e = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const word = new RegExp(`(^|[^A-Za-z0-9.-])${e}([^A-Za-z0-9-]|$)`);
   const lines = text.split('\n');
   const display = row.matchedBy === 'display-name' ? /\|\s*([A-Z][A-Za-z0-9.\- ]*?) \(`/.exec(quote)?.[1] : undefined;
-  const inCell = (c) => c.trim() === id || c.includes(`\`${id}\``);
+  // 0.4.13 (R3): a cell's ids by the one reading (modelCell), so a qualifier ("`x` (`v1beta`)") is not a row's id
+  const inCell = (c) => c.trim() === id || modelCell(c).ids.includes(id);
   const cell = cellsOf(quote).findIndex(inCell);
   if (display) for (const l of lines.filter((l) => l.startsWith('|') && l.includes(`${display} (\``))) add(l);
   if (cell !== -1) for (const l of lines.filter((l) => l.startsWith('|') && inCell(cellsOf(l)[cell] ?? ''))) add(l);

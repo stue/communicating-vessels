@@ -47,6 +47,8 @@ export declare function noticeHolds(notice: string, row: { routesTo?: string; da
 export declare function noticeKept(notice: string, row: { routesTo?: string; dateText?: string }): boolean;
 /** 0.4.11 (R2): a Google replacement cell's route — `{ to }`, `{}` (no route word, or only negated), or `{ odd }` (the generator stops). */
 export declare function googleRoute(cell: string, id: string): { to?: string; odd?: string };
+/** 0.4.13: does the page's own sentence limit the row's route to requests from existing projects? */
+export declare function routesExistingProjectsOnly(row: { id: string; quote: string; notice?: string; routesTo?: string }): boolean;
 /** 0.4.11 (R3): a callout's sentences, and whether one of them gives the row's id with its date cell (a date). */
 export declare function calloutSentences(text: string): string[];
 export declare function noticeDates(notice: string, row: { id: string; dateText?: string }): boolean;
@@ -55,10 +57,13 @@ export declare function googleNotices(dep: string): { notices: { id: string; sec
 
 /** 0.4.6 (R6): the generator's table parsers, exported. */
 export declare function anthropicStatusRows(text: string): { id: string; state: string; dep: string; ret: string; line: string }[];
-export declare function anthropicHistoryRows(text: string): { id: string; retirementText: string; replacement: string; note: string | null; section: string | null; line: string }[];
+export declare function anthropicHistoryRows(text: string): { id: string; qualifier?: string; retirementText: string; replacement: string; note: string | null; section: string | null; line: string }[];
 export declare function openaiTableRows(text: string): { part: 'upcoming' | 'past'; section: string | null; header: string[]; cells: string[]; line: string }[];
 export declare function openaiColumns(header: string[]): { date: number; model: number; replacement: number; notice: number; status: number };
 export declare const TABLE_ID: RegExp;
+/** 0.4.13 (R3): the one reading of a table's model cell, and the cells a generator stops on. */
+export declare function modelCell(cell: string | undefined): { shape: 'none' | 'one' | 'qualified' | 'list' | 'including' | 'display' | 'unknown'; ids: string[]; qualifier?: string };
+export declare function modelCellStops(file: string, text: string): string[];
 export declare function tableIds(file: string, text: string): { id: string; table: string; line: string; kind: 'model' | 'feature' }[];
 
 export interface PageShape {

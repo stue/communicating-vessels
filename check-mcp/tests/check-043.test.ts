@@ -228,15 +228,15 @@ describe('R2 — every provider line says when its page was read, in the line', 
   it('confirmed: basis "<Provider>\'s <page, by its title>, read in this run (<YYYY-MM-DD HH:MM> UTC): <url>"', () => {
     const f = lineOf(runCheck(ex([{ model: 'claude-opus-4-1' }]), { pages: READ }), 'claude-opus-4-1')!;
     // 0.4.7: the ledger re-read on 2026-11-25 at 09:06 UTC (until 0.4.7: 2026-11-24 09:37; until 0.4.6: 2026-11-20 05:02)
-    // 0.4.12: the re-read of 2026-12-15 at 23:45 UTC (until 0.4.12: 2026-12-11 07:08)
-    expect(f.basis).toBe("Anthropic's model deprecations page, read in this run (2026-12-15 23:45 UTC): https://platform.claude.com/docs/en/about-claude/model-deprecations.md");
+    // 0.4.13: the re-read of 2026-12-20 at 07:18 UTC (until 0.4.13: 2026-12-15 23:45; until 0.4.12: 2026-12-11 07:08)
+    expect(f.basis).toBe("Anthropic's model deprecations page, read in this run (2026-12-20 07:18 UTC): https://platform.claude.com/docs/en/about-claude/model-deprecations.md");
   });
 
   it('unread: the detail ends with the day this version read it, n days before, and why not now; the basis says "as read"', async () => {
     const read = await readPagesFromNetwork({ fetchImpl: status(503) });
-    const f = lineOf(runCheck(ex([{ model: 'claude-opus-4-1' }]), { pages: read, today: '2026-12-18' }), 'claude-opus-4-1')!; // 0.4.12: three days after the re-read of 2026-12-15 (until 0.4.12: 2026-12-14); 0.4.11: three days after the re-read of 2026-12-11 (until 0.4.11: 2026-12-06); 0.4.9: three days after the re-read of 2026-12-03; 0.4.7: three days after the re-read (until 0.4.7: 2026-11-27; until 0.4.6: 2026-11-23; until 0.4.5: 2026-11-21)
+    const f = lineOf(runCheck(ex([{ model: 'claude-opus-4-1' }]), { pages: read, today: '2026-12-23' }), 'claude-opus-4-1')!; // 0.4.13: three days after the re-read of 2026-12-20 (until 0.4.13: 2026-12-18); 0.4.12: three days after the re-read of 2026-12-15 (until 0.4.12: 2026-12-14); 0.4.11: three days after the re-read of 2026-12-11 (until 0.4.11: 2026-12-06); 0.4.9: three days after the re-read of 2026-12-03; 0.4.7: three days after the re-read (until 0.4.7: 2026-11-27; until 0.4.6: 2026-11-23; until 0.4.5: 2026-11-21)
     const row = LEDGER.find((r) => r.id === 'claude-opus-4-1-20250805')!;
-    expect(row.readOn).toBe('2026-12-15'); // 0.4.12: the re-read of 2026-12-15 (until 0.4.12: 2026-12-11); 0.4.11: the re-read of 2026-12-11 (until 0.4.11: 2026-12-03); 0.4.7: the ledger re-read on 2026-11-25 (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20; until 0.4.5: 2026-11-18, fix pass 1's re-read, A4)
+    expect(row.readOn).toBe('2026-12-20'); // 0.4.13: the re-read of 2026-12-20 (until 0.4.13: 2026-12-15); 0.4.12: the re-read of 2026-12-15 (until 0.4.12: 2026-12-11); 0.4.11: the re-read of 2026-12-11 (until 0.4.11: 2026-12-03); 0.4.7: the ledger re-read on 2026-11-25 (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20; until 0.4.5: 2026-11-18, fix pass 1's re-read, A4)
     expect(f.detail.endsWith(`This is Anthropic's model deprecations page as this version of the check read it on ${row.readOn}, 3 days before this run; it was not read in this run (HTTP 503).`)).toBe(true);
     expect(f.basis).toBe(`Anthropic's model deprecations page as read ${row.readOn}: ${row.url}`);
   });
@@ -253,7 +253,7 @@ describe('R2 — every provider line says when its page was read, in the line', 
     (rec.rows as Map<string, unknown>).set('claude-opus-4-1-20250805', { state: 'changed', at: '2026-11-16T22:54:38Z', gone: [] });
     (rec.definitions as Map<string, unknown>).set('anthropic|retired', { state: 'changed', at: '2026-11-16T22:54:38Z', gone: [] });
     const f = lineOf(runCheck(ex([{ model: 'claude-opus-4-1' }]), { pages: rec }), 'claude-opus-4-1')!;
-    expect(f.title.startsWith('As read on 2026-12-15 (the page has changed since): On Anthropic\'s own API')).toBe(true); // 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.7: the re-read (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20)
+    expect(f.title.startsWith('As read on 2026-12-20 (the page has changed since): On Anthropic\'s own API')).toBe(true); // 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.7: the re-read (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20)
     expect(f.confidence).toBe('likely');
     expect(f.detail).toContain("This line is no longer on Anthropic's model deprecations page as it was read. Read the page before acting on the date: https://platform.claude.com/docs/en/about-claude/model-deprecations.md. A newer version of the check carries a newer read.");
     expect(f.detail).not.toContain('Requests to retired models fail.');
@@ -285,7 +285,7 @@ describe('R2 — every provider line says when its page was read, in the line', 
 
   it('the stamp: "deprecation pages bundled <date>", and after a read ", read in this run <YYYY-MM-DD HH:MM> UTC"', async () => {
     const last = (c: string) => c.split('\n').at(-1)!;
-    expect(last(runCheck(ex([{ model: 'gpt-4o' }]), { pages: READ }).card)).toMatch(/· deprecation pages bundled \d{4}-\d{2}-\d{2}, read in this run 2026-12-15 23:45 UTC<\/sub>$/); // 0.4.12: the re-read (until 0.4.12: 2026-12-11 07:08); 0.4.7: the re-read (until 0.4.7: 2026-11-24 09:37); 0.4.6: the re-read (until 0.4.6: 2026-11-20 05:02)
+    expect(last(runCheck(ex([{ model: 'gpt-4o' }]), { pages: READ }).card)).toMatch(/· deprecation pages bundled \d{4}-\d{2}-\d{2}, read in this run 2026-12-20 07:18 UTC<\/sub>$/); // 0.4.13: the re-read (until 0.4.13: 2026-12-15 23:45); 0.4.7: the re-read (until 0.4.7: 2026-11-24 09:37); 0.4.6: the re-read (until 0.4.6: 2026-11-20 05:02)
     expect(last(runCheck(ex([{ model: 'gpt-4o' }]), { pages: await readForRun({ switchedOff: true }) }).card)).toMatch(/· deprecation pages bundled \d{4}-\d{2}-\d{2}<\/sub>$/);
   });
 
@@ -297,9 +297,9 @@ describe('R2 — every provider line says when its page was read, in the line', 
 
   it('--model-facts and get_model_facts follow it: in this run, or the day it was read and why not now', async () => {
     // 0.4.7: the re-read of 2026-11-25 09:06 UTC (until 0.4.7: 2026-11-24 09:37; until 0.4.6: 2026-11-20 05:02, and the lookup on 2026-11-23)
-    // 0.4.12: the re-read of 2026-12-15 23:45 UTC (until 0.4.12: 2026-12-11 07:08)
-    expect(renderModelFacts('claude-opus-4-1', { pages: READ })).toContain('(read in this run, 2026-12-15 23:45 UTC)');
-    const off = renderModelFacts('claude-opus-4-1', { pages: await readForRun({ switchedOff: true }), today: '2026-12-17' }); // 0.4.12: two days after the re-read of 2026-12-15 (until 0.4.12: 2026-12-13); 0.4.11: two days after the re-read of 2026-12-11 (until 0.4.11: 2026-12-05); 0.4.9: two days after the re-read (until 0.4.9: 2026-11-27)
+    // 0.4.13: the re-read of 2026-12-20 07:18 UTC (until 0.4.13: 2026-12-15 23:45; until 0.4.12: 2026-12-11 07:08)
+    expect(renderModelFacts('claude-opus-4-1', { pages: READ })).toContain('(read in this run, 2026-12-20 07:18 UTC)');
+    const off = renderModelFacts('claude-opus-4-1', { pages: await readForRun({ switchedOff: true }), today: '2026-12-22' }); // 0.4.13: two days after the re-read of 2026-12-20 (until 0.4.13: 2026-12-17); 0.4.12: two days after the re-read of 2026-12-15 (until 0.4.12: 2026-12-13); 0.4.11: two days after the re-read of 2026-12-11 (until 0.4.11: 2026-12-05); 0.4.9: two days after the re-read (until 0.4.9: 2026-11-27)
     expect(off).toMatch(/\(read \d{4}-\d{2}-\d{2}, \d+ days before this lookup; not read in this run \(--offline\)\)/);
     expect(off).toContain('this lookup made no network request (--offline)');
   });
@@ -509,7 +509,8 @@ describe('R6 — a changelog row: news about a model named in words, never Certa
     // the generator's own request, 2026-11-25T10:01:13Z (0.4.7 fix pass 1, re-read on the build day; until then 2026-11-18T18:24:09Z;
     // until 0.4.3: 2026-11-16; until fix pass 1: 2026-11-17); 0.4.11: requested again 2026-12-11T07:12:12Z (until 0.4.11: 2026-12-03)
     // 0.4.12: requested again 2026-12-15T23:45:53Z, at the .md address (until 0.4.12: 2026-12-11)
-    expect(f.detail.endsWith("Google's model page for this id answered 404 on 2026-12-15.")).toBe(true);
+    // 0.4.13: requested again 2026-12-20T07:18:53Z (until 0.4.13: 2026-12-15)
+    expect(f.detail.endsWith("Google's model page for this id answered 404 on 2026-12-20.")).toBe(true);
     expect(r.card).not.toContain('was not recognised');
     expect(r.card.split('\n').filter((l) => l.includes('no longer supported'))).toHaveLength(1);
   });
@@ -658,8 +659,8 @@ describe('Amendment B1 — a model page is the page asked for, or it is unread',
       // 0.4.4 (R4): the deprecations page WAS read in this run; only the model page was not, and the line says so by name
       expect(f.detail).toContain(
         // 0.4.7: the re-read of 2026-11-25 09:06 UTC (until 0.4.7: 2026-11-24 09:37; until 0.4.6: 2026-11-20 05:02)
-        // 0.4.12: the record of 2026-12-15 23:45 UTC (until 0.4.12: 2026-12-11 07:08)
-        "In this run OpenAI's deprecations page was read (2026-12-15 23:45 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads);",
+        // 0.4.13: the record of 2026-12-20 07:18 UTC (until 0.4.13: 2026-12-15 23:45)
+        "In this run OpenAI's deprecations page was read (2026-12-20 07:18 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads);",
       );
       expect(f.detail).not.toContain('was not read in this run (not the page this version reads)');
     });

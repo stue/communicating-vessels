@@ -5,61 +5,61 @@
       "url": "https://platform.claude.com/docs/en/about-claude/model-deprecations.md",
       "file": "anthropic-deprecations.md",
       "ok": true,
-      "at": "2026-12-15T23:45:46Z"
+      "at": "2026-12-20T07:18:46Z"
     },
     {
       "url": "https://developers.openai.com/api/docs/deprecations.md",
       "file": "openai-deprecations.md",
       "ok": true,
-      "at": "2026-12-15T23:45:47Z"
+      "at": "2026-12-20T07:18:47Z"
     },
     {
       "url": "https://aistudio.google.com/docs/deprecations.md",
       "file": "google-deprecations.html",
       "ok": true,
-      "at": "2026-12-15T23:45:47Z"
+      "at": "2026-12-20T07:18:47Z"
     },
     {
       "url": "https://aistudio.google.com/docs/changelog.md",
       "file": "google-changelog.html",
       "ok": true,
-      "at": "2026-12-15T23:45:47Z"
+      "at": "2026-12-20T07:18:47Z"
     },
     {
       "url": "https://api-docs.deepseek.com/updates",
       "file": "deepseek-updates.html",
       "ok": true,
-      "at": "2026-12-15T23:45:47Z"
+      "at": "2026-12-20T07:18:47Z"
     },
     {
       "url": "https://api-docs.deepseek.com/",
       "file": "deepseek-first-api-call.html",
       "ok": true,
-      "at": "2026-12-15T23:45:48Z"
+      "at": "2026-12-20T07:18:48Z"
     },
     {
       "url": "https://developers.openai.com/api/docs/models/gpt-4o.md",
       "file": "openai-model-gpt-4o.md",
       "ok": true,
-      "at": "2026-12-15T23:45:48Z"
+      "at": "2026-12-20T07:18:48Z"
     },
     {
       "url": "https://developers.openai.com/api/docs/models/gpt-4o-mini.md",
       "file": "openai-model-gpt-4o-mini.md",
       "ok": true,
-      "at": "2026-12-15T23:45:48Z"
+      "at": "2026-12-20T07:18:48Z"
     },
     {
       "url": "https://developers.openai.com/api/docs/models/gpt-4.1.md",
       "file": "openai-model-gpt-4.1.md",
       "ok": true,
-      "at": "2026-12-15T23:45:49Z"
+      "at": "2026-12-20T07:18:48Z"
     },
     {
       "url": "https://developers.openai.com/api/docs/models/gpt-4.1-mini.md",
       "file": "openai-model-gpt-4.1-mini.md",
       "ok": true,
-      "at": "2026-12-15T23:45:49Z"
+      "at": "2026-12-20T07:18:48Z"
     }
   ],
   "changedRows": [],

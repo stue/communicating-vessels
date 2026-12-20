@@ -153,8 +153,8 @@ describe('R2 — a quote is never cut inside a word or an id', () => {
     expect(shown.filter(({ r, q }) => !fair(norm(r), q!)).map(({ r, q }) => `${r.id}: “…${q!.slice(-40)}”`)).toEqual([]);
   });
 
-  it('every quote --model-facts prints, over all 335 rows, the same way', () => {
-    expect(LEDGER).toHaveLength(335); // 0.4.12: the read of 2026-12-15 adds `lyria-4` and `gemini-decision-2` (until 0.4.12: 333); 0.4.11: the read of 2026-12-11 adds `gemini-transcribe-live-1`, `gemini-transcribe-1`, `gemini-nano-banana-3` (until 0.4.11: 330); 0.4.9: the read of 2026-12-03 adds `gpt-realtime-2`, `gpt-live-1`, `gemini-4-live`, `gemini-4-live-translate` (until 0.4.9: 326); 0.4.5: the 17 Active rows and two Google rows of the 2026-11-20 read (until 0.4.5: 307)
+  it('every quote --model-facts prints, over all 338 rows, the same way', () => {
+    expect(LEDGER).toHaveLength(338); // 0.4.13: the read of 2026-12-20 adds `gemini-helium`, `gemini-live-1`, `gemini-live-duplex-1` (until 0.4.13: 335); 0.4.12: the read of 2026-12-15 adds `lyria-4` and `gemini-decision-2` (until 0.4.12: 333); 0.4.11: the read of 2026-12-11 adds `gemini-transcribe-live-1`, `gemini-transcribe-1`, `gemini-nano-banana-3` (until 0.4.11: 330); 0.4.9: the read of 2026-12-03 adds `gpt-realtime-2`, `gpt-live-1`, `gemini-4-live`, `gemini-4-live-translate` (until 0.4.9: 326); 0.4.5: the 17 Active rows and two Google rows of the 2026-11-20 read (until 0.4.5: 307)
     const bad: string[] = [];
     for (const r of LEDGER) {
       const out = renderModelFacts(r.id, { pages: confirmed, today: '2026-11-17' });
@@ -209,7 +209,12 @@ describe('R2 — a quote is never cut inside a word or an id', () => {
     const w = 'onelongwordwithnoboundaryatallthatrunspastthelimitandkeepsgoing';
     expect(cutQuote(w, 20)).toBe(w);
     expect(QUOTE_LIMIT).toBe(300);
-    expect(Math.max(...LEDGER.map((r) => norm(r).length))).toBeLessThanOrEqual(QUOTE_LIMIT);
+    // 0.4.13: one row of the page read 2026-12-20 is over the limit, `gemini-4-argon` (until 0.4.13: none). A card prints its notice,
+    // whole, in the row's place; where the row itself is quoted (its notice no longer on the page) it is cut at a sentence end and marked
+    expect(LEDGER.filter((r) => norm(r).length > QUOTE_LIMIT).map((r) => r.id)).toEqual(['gemini-4-argon']);
+    const argon = LEDGER.find((r) => r.id === 'gemini-4-argon')!;
+    expect(fair(norm(argon), pageLineQuote(argon))).toBe(true);
+    expect(pageLineQuote(argon).endsWith('from existing projects automatically route to `gemini-4-carbon`.…')).toBe(true);
     expect(pageLineQuote(LEDGER.find((r) => r.id === 'gemini-2.5-flash')!)).toBe(g);
   });
 });
@@ -258,7 +263,7 @@ describe('R3 — the header: what each number counts, in sentences, plurals writ
 // 0.4.6: the ledger re-read on 2026-11-24 at 09:37 UTC; each day below moved by the four days the read moved (until 0.4.6: 2026-11-20 05:02 and 2026-11-21; until 0.4.5: 2026-11-18 18:23 and 2026-11-19)
 describe('R4 — a row on two pages, one read and one not, names which', () => {
   // 0.4.12: `gpt-4o-mini` as read 2026-12-11, a row on its deprecations page and its model page (tests/helpers/rows-1211.ts);
-  // read 2026-12-15 the row names the alias by its id and rests on one page. The record is that of 2026-12-15 23:45 UTC.
+  // read 2026-12-15 the row names the alias by its id and rests on one page. The record is that of 2026-12-20 07:18 UTC (until 0.4.13: 2026-12-15 23:45).
   let restore = () => {};
   beforeAll(() => {
     restore = setRows(['gpt-4o-mini']);
@@ -275,20 +280,20 @@ describe('R4 — a row on two pages, one read and one not, names which', () => {
     const f = lineOf(withPage(MINI, { ok: false, reason: 'not the page this version reads' }));
     expect(f.confidence).toBe('likely');
     expect(f.detail).toContain(
-      "In this run OpenAI's deprecations page was read (2026-12-15 23:45 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads); for that page, this is what this version of the check read on 2026-12-11, 1 day before this run.",
+      "In this run OpenAI's deprecations page was read (2026-12-20 07:18 UTC) and still says this, and OpenAI's model page for GPT-4o mini was not read (not the page this version reads); for that page, this is what this version of the check read on 2026-12-11, 1 day before this run.",
     );
     expect(f.detail).not.toContain('was not read in this run (not the page this version reads)');
-    expect(f.basis).toBe(`OpenAI's deprecations page, read in this run (2026-12-15 23:45 UTC): ${DEP}; OpenAI's model page for GPT-4o mini, not read in this run, as read 2026-12-11: ${MINI}`);
+    expect(f.basis).toBe(`OpenAI's deprecations page, read in this run (2026-12-20 07:18 UTC): ${DEP}; OpenAI's model page for GPT-4o mini, not read in this run, as read 2026-12-11: ${MINI}`);
     // --model-facts says the same of its source line
     expect(renderModelFacts('gpt-4o-mini', { pages: withPage(MINI, { ok: false, reason: 'not the page this version reads' }), today: '2026-12-12' })).toContain(
-      `- source: ${DEP} (read in this run, 2026-12-15 23:45 UTC; OpenAI's model page for GPT-4o mini not read in this run (not the page this version reads), as read 2026-12-11, 1 day before this lookup)`,
+      `- source: ${DEP} (read in this run, 2026-12-20 07:18 UTC; OpenAI's model page for GPT-4o mini not read in this run (not the page this version reads), as read 2026-12-11, 1 day before this lookup)`,
     );
   });
 
   it('the deprecations page not read, the model page read: the other way round', () => {
     const f = lineOf(withPage(DEP, { ok: false, reason: 'HTTP 503' }));
-    expect(f.detail).toContain("In this run OpenAI's model page for GPT-4o mini was read (2026-12-15 23:45 UTC) and still says this, and OpenAI's deprecations page was not read (HTTP 503);");
-    expect(f.basis).toBe(`OpenAI's model page for GPT-4o mini, read in this run (2026-12-15 23:45 UTC): ${MINI}; OpenAI's deprecations page, not read in this run, as read 2026-12-11: ${DEP}`);
+    expect(f.detail).toContain("In this run OpenAI's model page for GPT-4o mini was read (2026-12-20 07:18 UTC) and still says this, and OpenAI's deprecations page was not read (HTTP 503);");
+    expect(f.basis).toBe(`OpenAI's model page for GPT-4o mini, read in this run (2026-12-20 07:18 UTC): ${MINI}; OpenAI's deprecations page, not read in this run, as read 2026-12-11: ${DEP}`);
   });
 
   it('neither read, for two reasons: both pages named, each with its reason', () => {

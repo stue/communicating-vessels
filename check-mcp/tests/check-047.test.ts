@@ -31,8 +31,8 @@ const DRIFT = join(PKG, 'scripts/ledger-drift.mjs');
 const ROOT = mkdtempSync(join(tmpdir(), 'check-047-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
-/** The day of the release's read (the record's pages were read 2026-12-15T23:45Z). */
-const TODAY = '2026-12-15'; // 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+/** The day of the release's read (the record's pages were read 2026-12-20T07:18Z; until 0.4.13 2026-12-15T23:45Z). */
+const TODAY = '2026-12-20'; // 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const one = (model: string, platform: string = 'provider-api'): Extract =>
   ExtractSchema.parse({ project: { name: 't' }, callSites: [], models: [{ model, where: 'src/x.py:1', platform, context: 'runs' }] });
@@ -179,14 +179,14 @@ describe('R2 — a row whose word is its second page’s quotes that page’s se
     it(id, () => {
       const f = lineOf(id);
       expect(f.title).toContain('is deprecated');
-      const s = `Google's release notes page (read in this run, 2026-12-15 23:45 UTC): “${sentence}”`; // 0.4.12 (until 0.4.12: 2026-12-11 07:08)
+      const s = `Google's release notes page (read in this run, 2026-12-20 07:18 UTC): “${sentence}”`; // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
       const c = `Its row on Google's Gemini deprecations page, by the table's columns: “${columns}`;
       expect(f.detail.startsWith(s), f.detail).toBe(true);
       expect(f.detail.indexOf(c)).toBeGreaterThan(f.detail.indexOf(s));
       expect(f.detail).not.toContain("The page's line:");
       expect(f.basis).toContain(CHANGELOG);
       // offline: the page named with the day this version read it
-      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-15): “${sentence}”`)).toBe(true);
+      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-20): “${sentence}”`)).toBe(true);
     });
   }
 
@@ -207,7 +207,7 @@ describe('R3 — an id on two rows of its page keeps its line from the first and
   });
 
   it('the same fact under two headings (Google’s Live API table)', () => {
-    expect(lineOf('gemini-3.8-live').detail).toContain('under its heading “Live API models”, reads “`gemini-3.8-live` | September 15, 2026 | No shutdown date announced | `gemini-4-live`”.'); // 0.4.9: both rows name `gemini-4-live` (read 2026-12-03)
+    expect(lineOf('gemini-3.8-live').detail).toContain('under its heading “Live API models”, reads “`gemini-3.8-live` | September 15, 2026 | No shutdown date announced | `gemini-live-1`”.'); // 0.4.13: both rows name `gemini-live-1` (read 2026-12-20); 0.4.9: both rows name `gemini-4-live` (read 2026-12-03)
   });
 
   it('Amendment A4: a second date or replacement — Likely, and the page carries two rows that differ; no line says which is right', () => {
@@ -497,7 +497,7 @@ describe('R6 — `--model-facts` prints a word as the provider’s only when it 
       }
     }
     expect(missing).toEqual([]);
-    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-15 23:45 UTC): ${DEP}`); // 0.4.12 (until 0.4.12: 2026-12-11 07:08)
+    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-20 07:18 UTC): ${DEP}`); // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
   });
 });
 

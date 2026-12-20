@@ -8,6 +8,7 @@ import type { ModelProfile } from '@warmdrift/kgauto-compiler';
 import { runCheck } from '../src/engine.js';
 import type { Extract } from '../src/extract.js';
 import { READ } from './helpers/read.js';
+import { withRows } from './helpers/rows-1211.js';
 
 type Site = Extract['callSites'][number];
 const run = (sites: Site[], opts?: Parameters<typeof runCheck>[1]) => runCheck({ project: { name: 'made-up' }, callSites: sites }, opts);
@@ -25,7 +26,9 @@ describe('C3 — line kinds with no test of their own until now', () => {
   it('lifecycle, deprecated with its requests routed to another model from a date', () => {
     // 0.4.9: `gemini-4-argon`, whose page read 2026-12-03 gives December 15, 2026 (until 0.4.9 `gemini-2.5-flash`, whose date,
     // December 1, 2026, is before the re-read, so its line now says its requests are routed, as the next test reads)
-    const f = find(run([{ id: 'made-up.ts:1', model: 'gemini-4-argon', platform: 'provider-api' }], { pages: READ, today: '2026-12-03' }), 'gemini-4-argon')!;
+    // 0.4.13: that row as read 2026-12-15 (tests/helpers/rows-1211.ts); read 2026-12-20 its date is before the read, and no row of
+    // the ledger routes from a later date
+    const f = withRows(['gemini-4-argon'], () => find(run([{ id: 'made-up.ts:1', model: 'gemini-4-argon', platform: 'provider-api' }], { pages: READ, today: '2026-12-03' }), 'gemini-4-argon')!);
     expect(f.confidence).toBe('certain');
     expect(f.title).toBe("On Google's own API, `gemini-4-argon` is deprecated; from 2026-12-15 its requests route to `gemini-4-carbon`");
   });

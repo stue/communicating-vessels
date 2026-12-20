@@ -158,9 +158,14 @@ describe('R2 — a callout under a "## " heading reads the tables of that sectio
 // ── R5 — the notice, whole, and the row beside it ────────────────────────
 describe('R5 — the three notices of the page read 2026-12-03, whole; the row printed beside a notice that gives no date', () => {
   it('the bundled ledger carries them as the page writes them, links reduced to their text', () => {
-    expect(row('gemini-2.5-pro').notice).toBe(PRO_NOTICE);
+    // 0.4.13: the page read 2026-12-20 adds two sentences on the billing of grounding to both Gemini 2.5 notices; without them
+    // the Pro notice is the one read 2026-12-03 (until 0.4.13 the two were equal)
+    const GROUNDING =
+      ' Grounding with Google Search and Grounding with Google Maps also switch from per-prompt to per-query billing, and one prompt can run several queries. See Counting billed search queries.';
+    for (const id of ['gemini-2.5-pro', 'gemini-2.5-flash']) expect(row(id).notice, id).toContain(GROUNDING);
+    expect(row('gemini-2.5-pro').notice!.replace(GROUNDING, '')).toBe(PRO_NOTICE);
     expect(row('gemini-2.5-flash').notice).toContain('`gemini-2.5-flash-lite` is not deprecated and remains available through the API until further notice.');
-    expect(row('gemini-4-argon').notice).toContain('Effective December 15, 2026, it will no longer be available to select in Google AI Studio.');
+    expect(row('gemini-4-argon').notice).toContain('from existing projects automatically route to `gemini-4-carbon` at Gemini Carbon rates. New projects cannot call `gemini-4-argon`.'); // 0.4.13 (until 0.4.13: "Effective December 15, 2026, it will no longer be available to select in Google AI Studio.")
     // 0.4.11 (R3): and a fourth, the notice of `lyria-realtime-exp`, a row with no route (until 0.4.11: 3)
     // 0.4.12: the page read 2026-12-15 no longer carries the Lyria callout: three again (until 0.4.12: 4)
     expect(LEDGER.filter((r) => r.notice !== undefined)).toHaveLength(3);
@@ -249,12 +254,14 @@ describe('R4 — every line about a date, read with the date in the past', () =>
       );
     }));
 
-  it('gemini-4-argon: "from 2026-12-15" before the day, its distance after it', () => {
-    expect(lineOf('gemini-4-argon').title).toBe("On Google's own API, `gemini-4-argon` is deprecated; from 2026-12-15 its requests route to `gemini-4-carbon`");
-    expect(lineOf('gemini-4-argon', READ, '2026-12-16').title).toBe(
-      "On Google's own API, `gemini-4-argon` is deprecated; its page gives 2026-12-15, a date 1 day before this run, as the day its requests route to `gemini-4-carbon`",
-    );
-  });
+  // 0.4.13: gemini-4-argon as read 2026-12-15 (tests/helpers/rows-1211.ts); read 2026-12-20 its date is before the read
+  it('gemini-4-argon: "from 2026-12-15" before the day, its distance after it', () =>
+    withRows(['gemini-4-argon'], () => {
+      expect(lineOf('gemini-4-argon').title).toBe("On Google's own API, `gemini-4-argon` is deprecated; from 2026-12-15 its requests route to `gemini-4-carbon`");
+      expect(lineOf('gemini-4-argon', READ, '2026-12-16').title).toBe(
+        "On Google's own API, `gemini-4-argon` is deprecated; its page gives 2026-12-15, a date 1 day before this run, as the day its requests route to `gemini-4-carbon`",
+      );
+    }));
 
   it('gemini-2.5-flash and gemini-2.5-pro: the date is before the read, so the requests are said to be routed', () => {
     expect(lineOf('gemini-2.5-flash').title).toBe("On Google's own API, `gemini-2.5-flash` is deprecated; its requests are routed to `gemini-3.5-flash-lite`");

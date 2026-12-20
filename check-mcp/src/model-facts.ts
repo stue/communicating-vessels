@@ -1,7 +1,7 @@
 import { LIBRARY_VERSION } from '@warmdrift/kgauto-compiler';
 import { retirementFloorClause } from '@warmdrift/kgauto-compiler/profiles';
 import { analyseModel, rowStateIn, definitionStateIn, daysSinceRead, pageLineQuote, printedText, idSpans, platformSentences, noticeQuoted, LOWER_CASE_STEP, daysUntil, distanceWords } from './engine.js';
-import { noticeHolds, sentenceAround } from './ledger-check.mjs';
+import { noticeHolds, routesExistingProjectsOnly, sentenceAround } from './ledger-check.mjs';
 import type { LedgerRow } from './lifecycle-types.js';
 import { PROVIDER_NAME, LEDGER_READ_ON, PARTNER_NAME, GATEWAYS, partnerPage, pageName, pagesName, WORD_DEFINITION } from './lifecycle.js';
 import { unreadAll, NOT_READ_BY_CALLER, readInThisRun, pagesCount, lastReadAt, minuteOf, type PageRead, type RowState } from './pages.js';
@@ -80,6 +80,18 @@ function billedAt(row: LedgerRow | undefined, noticeShown: boolean): string {
   return ` (the catalog's figure for this id); the notice quoted above says: “${printedText(sentence)}”${toPrice}`;
 }
 
+/**
+ * Where the page says requests to the id route. 0.4.13: where its sentence limits the route to existing projects, those requests,
+ * as the card's title says it (from its date, while that is ahead of the lookup); every other routed row as before.
+ */
+function routedTo(r: LedgerRow, today: string): string {
+  if (!r.routesTo) return '';
+  if (!routesExistingProjectsOnly(r)) return ` · requests routed to: ${r.routesTo}`;
+  return r.shutdown && daysUntil(today, r.shutdown) > 0
+    ? ` · from ${r.shutdown} requests from existing projects route to \`${r.routesTo}\``
+    : ` · requests from existing projects are routed to \`${r.routesTo}\``;
+}
+
 /** 0.4.3 (R1/R2): the lookup's last line — the catalog, and the pages as this run read them (or did not). */
 function factsFooter(read: PageRead, surface: 'cli' | 'mcp'): string {
   const cat = `_Catalog: @warmdrift/kgauto-compiler ${LIBRARY_VERSION}, bundled; deprecation pages bundled ${LEDGER_READ_ON}`;
@@ -156,7 +168,7 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
         : r.word === 'listed' && r.pageWord
           ? // 0.4.2 Amendment A1: listed on the page with no date and no deprecation word, in the page's own words.
             `- ${pageName(r.provider, r.url)} lists it: **${r.pageWord.charAt(0).toLowerCase()}${r.pageWord.slice(1)}**${repl}`
-          : `- ${wordWords(r, P)}${dates.length ? ` (${dates.join('; ')})` : ''}${repl}${r.routesTo ? ` · requests routed to: ${r.routesTo}` : ''}`,
+          : `- ${wordWords(r, P)}${dates.length ? ` (${dates.join('; ')})` : ''}${repl}${routedTo(r, today)}`,
     );
     // 0.4.7, fix pass 1: a Google row under "Deprecated models" / "Deprecated agents" has *shut down* as Google's own word, by
     // the page's sentence, quoted where it is on the page as read (never a changed one)

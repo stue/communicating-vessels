@@ -53,14 +53,15 @@ describe('B2 — the quality sentence needs an evidence RECORD', () => {
   });
   // 0.4.3 (R8): the pin moved to alpha.134, which bundles 22 cliffs; the sweep still finds 0 quality sentences.
   // 0.4.12 (R8): the pin moved to alpha.141, which bundles 23 (gpt-6.1-terra's tool-count rule added); still 0.
-  it('the full-catalog sweep: 0 of the 23 bundled cliffs print the generic quality sentence on alpha.141', () => {
+  // 0.4.13 (R5): the pin moved to alpha.142, which bundles the same 23; still 0.
+  it('the full-catalog sweep: 0 of the 23 bundled cliffs print the generic quality sentence on alpha.142', () => {
     let lines = 0;
     let quality = 0;
     for (const p of allProfiles()) for (const c of p.cliffs) {
       lines++;
       if (cliffLine(p.id, c, c.threshold + 1).detail.includes(QUALITY)) quality++;
     }
-    expect(lines).toBe(23); // 0.4.12 (until 0.4.12, alpha.134: 22)
+    expect(lines).toBe(23); // 0.4.13: alpha.142, as alpha.141 (until 0.4.12, alpha.134: 22)
     expect(quality).toBe(0);
   });
 });

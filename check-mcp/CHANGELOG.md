@@ -1,5 +1,21 @@
 # @warmdrift/kgauto-check — changelog
 
+## 0.4.13 — 2026-12-20
+
+**The ledger is read again from the providers' pages as they read on 2026-12-20 (07:18 UTC; 338 rows): Google now names `gemini-live-1` as the replacement for four live models, gives three text-to-speech previews a later shutdown date, and lists three models 0.4.12 did not recognise.** On 0.4.12 a card said of each moved row that the page had changed since it was read, and `--model-facts gemini-live-1` said the id was not recognised.
+
+Requires `@warmdrift/kgauto-compiler@2.0.0-alpha.142`, exactly (moved from `2.0.0-alpha.141`, to the compiler's current release; every price, limit, lifecycle word and known cliff this check prints from the catalog is the same on both).
+
+- **Google, four replacements:** `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview` and `gemini-2.5-flash-native-audio-preview-12-2025` name `gemini-live-1` (0.4.12: `gemini-4-live`).
+- **Google, three dates:** `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts` and `gemini-2.5-pro-preview-tts` give January 30, 2027 as their shutdown date (0.4.12: December 18, 2026).
+- **Google, three notices:** the notice above `gemini-4-argon` and its row now say that requests *"from existing projects"* route to `gemini-4-carbon`, and that *"New projects cannot call `gemini-4-argon`"*. The notices above `gemini-2.5-pro` and `gemini-2.5-flash` gained two sentences: grounding with Google Search and with Google Maps *"also switch from per-prompt to per-query billing, and one prompt can run several queries"*. Each is quoted whole.
+- **A route for existing projects only.** Where the page's sentence on a route limits it to requests *"from existing projects"*, the card's title and `--model-facts` now say so: *"`gemini-4-argon` is deprecated; requests from existing projects are routed to `gemini-4-carbon`"*. Until 0.4.13 both said it of every request; the quoted notice says the rest, that new projects cannot call the model. The limit is read from the page's words, and on the pages read 2026-12-20 one row has them. The line for every other routed model is as before.
+- **Google, three new rows:** `gemini-helium` (released December 18, 2026), `gemini-live-1` and `gemini-live-duplex-1` (both December 16, 2026), each with no shutdown date announced and no replacement. They are not flagged.
+- **Google, one heading:** the Live API's *"Preview models"* is now *"Preview and experimental models"*, so the line for `gemini-3.1-flash-live-preview` and `gemini-3.5-live-translate-preview` quotes that heading where it said *among its preview models*.
+- **An id and its qualifier.** Google writes one model cell as `` `gemini-live-duplex-1` (`v1beta`) ``. The first is the model's id; the second is kept as the page's qualifier of it, printed where the row is quoted, and is not read as an id. Where a table's model cell holds several ids in a form this version does not know, the ledger generator stops and prints the row. For anyone who reads `LEDGER`: a row may carry the new field `qualifier`.
+- **OpenAI:** the sentence on existing fine-tuned models is read as the page now writes it: *"You can still list the models your project can access and use each fine-tuned model for inference until its base model shuts down."* It no longer names an API. It is read and checked on the page in each run, and no card prints it.
+- **Google's model pages** for the four ids its release notes name only in words were requested again on 2026-12-20 (07:18 UTC) and answered 404.
+
 ## 0.4.12 — 2026-12-15
 
 **Google's deprecations page is read in the form Google serves it since 2026-12-15 (HTML tables in markdown) as well as in the form before it, the ledger is read again from the providers' pages as they read on 2026-12-15 (23:45 UTC; 335 rows), and the catalog is `@warmdrift/kgauto-compiler@2.0.0-alpha.141`.** On 0.4.11, 37 of OpenAI's rows said *"the page has changed since"* where the page had only added an empty anchor (`<a id="…"></a>`) to the line, and `--model-facts gemini-4-argon` printed `$2/M input · $10/M output`, the November price; it now prints `$4/M input · $20/M output`.

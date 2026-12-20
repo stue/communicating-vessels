@@ -20,8 +20,15 @@ describe('B1 — the listed line says what the model is', () => {
   });
 
   it('a row under Preview models: "among its preview models", with the replacement clause as before', () => {
+    // 0.4.13: `gemini-3-flash-preview` (until 0.4.13 `gemini-3.1-flash-live-preview`, whose heading the page read 2026-12-20 renamed)
+    expect(listedLine('gemini-3-flash-preview')?.title).toBe(
+      "On Google's own API, `gemini-3-flash-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-3.6-flash`",
+    );
+  });
+
+  it('0.4.13: a row under a heading that is none of these: the heading, quoted as the page writes it', () => {
     expect(listedLine('gemini-3.1-flash-live-preview')?.title).toBe(
-      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-4-live`",
+      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it under its heading “Preview and experimental models”; its page names `gemini-live-1`",
     );
   });
 
@@ -36,10 +43,11 @@ describe('B1 — the listed line says what the model is', () => {
     const by: Record<string, number> = {};
     for (const r of listed) {
       const h3 = r.section?.split(' › ')[1];
-      const want = h3 === undefined ? 'current models' : /^Preview models/.test(h3) ? 'preview models' : /^Preview agents/.test(h3) ? 'preview agents' : `?${h3}`;
+      const want = h3 === undefined ? 'current models' : /^Preview models/.test(h3) ? 'preview models' : /^Preview agents/.test(h3) ? 'preview agents' : h3;
+      const among = want === h3 ? `under its heading “${h3}”` : `among its ${want}`; // 0.4.13: a heading none of these names is quoted
       by[want] = (by[want] ?? 0) + 1;
       const f = listedLine(r.id);
-      expect(f?.title, r.id).toContain(`: Google's Gemini deprecations page lists it among its ${want}`);
+      expect(f?.title, r.id).toContain(`: Google's Gemini deprecations page lists it ${among}`);
       expect(f?.title, r.id).not.toContain('is listed on');
       expect(f?.severity, r.id).toBe('info');
     }
@@ -48,6 +56,8 @@ describe('B1 — the listed line says what the model is', () => {
     // 0.4.11: the page read 2026-12-11: `gemini-transcribe-live-1`, `gemini-transcribe-1` and `gemini-nano-banana-3` added (26);
     // `lyria-realtime-exp` no longer listed among the preview models (its callout gives its shutdown date: deprecated; 8)
     // 0.4.12: the page read 2026-12-15: `lyria-4` and `gemini-decision-2` added (28)
-    expect(by).toEqual({ 'current models': 28, 'preview models': 8, 'preview agents': 3 });
+    // 0.4.13: the page read 2026-12-20: `gemini-helium`, `gemini-live-1` and `gemini-live-duplex-1` added (31); "Preview models" of the
+    // Live API is "Preview and experimental models" (its two listed rows; preview models until 0.4.13: 8)
+    expect(by).toEqual({ 'current models': 31, 'preview models': 6, 'Preview and experimental models': 2, 'preview agents': 3 });
   });
 });

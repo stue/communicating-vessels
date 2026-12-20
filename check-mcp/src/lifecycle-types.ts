@@ -89,6 +89,12 @@ export interface SecondRow {
 export interface LedgerRow {
   /** The model id exactly as the page writes it. */
   id: string;
+  /**
+   * 0.4.13 (R3): what the page's model cell writes after the id, in a parenthesis and in code marks (`v1beta` in
+   * "`gemini-live-duplex-1` (`v1beta`)"), as the page writes it. The page's qualifier of the id, never an id; the card prints
+   * it where it quotes the row.
+   */
+  qualifier?: string;
   provider: LedgerProvider;
   word: LedgerWord;
   /**

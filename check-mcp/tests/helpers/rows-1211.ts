@@ -10,6 +10,22 @@ import { LEDGER } from '../../src/lifecycle-ledger.js';
 import type { LedgerRow } from '../../src/lifecycle-types.js';
 
 export const ROWS_1211: Record<string, LedgerRow & { notice?: string }> = {
+  // 0.4.13: as read 2026-12-15 (main ea1e426), the last bundled row whose requests routed from a date after its read day
+  "gemini-4-argon": {
+    "id": "gemini-4-argon",
+    "provider": "google",
+    "word": "deprecated",
+    "pageWord": "`gemini-4-argon` is deprecated",
+    "shutdown": "2026-12-15",
+    "dateText": "December 15, 2026",
+    "replacement": "gemini-4-carbon",
+    "routesTo": "gemini-4-carbon",
+    "url": "https://aistudio.google.com/docs/deprecations.md",
+    "readOn": "2026-12-15",
+    "section": "Gemini 4 models",
+    "quote": "`gemini-4-argon` | October 13, 2026 | December 15, 2026 | `gemini-4-carbon` (`gemini-4-argon` is deprecated. Effective December 15, 2026, API requests will automatically route to `gemini-4-carbon`. Consider `gemini-4-neon` for faster responses.)",
+    "notice": "`gemini-4-argon` is deprecated. Effective December 15, 2026, it will no longer be available to select in Google AI Studio. API requests to `gemini-4-argon` will automatically route to `gemini-4-carbon` at Gemini 4 Carbon rates. Update your model string to `gemini-4-carbon`, or use `gemini-4-neon` for faster responses. Review the Gemini 4 Carbon migration guide or the Gemini 4 Neon migration guide before December 15, 2026."
+  },
   "lyria-realtime-exp": {
     "id": "lyria-realtime-exp",
     "provider": "google",

@@ -25,10 +25,10 @@ describe('A1 — an id the provider’s page lists is never "not recognised"', (
     const r = row('gemini-3.1-flash-live-preview');
     expect(r?.word).toBe('listed');
     expect(r?.pageWord).toBe('No shutdown date announced');
-    expect(r?.replacement).toBe('gemini-4-live'); // 0.4.9: the page read 2026-12-03 names `gemini-4-live` (until 0.4.9: `gemini-3.8-live`)
+    expect(r?.replacement).toBe('gemini-live-1'); // 0.4.13: the page read 2026-12-20 names `gemini-live-1` (until 0.4.13: `gemini-4-live`; until 0.4.9: `gemini-3.8-live`)
     expect(r?.shutdown).toBeUndefined();
     expect(r?.shutdownFloor).toBeUndefined();
-    expect(r?.section).toBe('Live API models › Preview models');
+    expect(r?.section).toBe('Live API models › Preview and experimental models'); // 0.4.13: the page's heading as read 2026-12-20 (until 0.4.13: "Preview models")
   });
 
   it('its card line: one informational line on Google’s own API, the replacement, the page and the read date', () => {
@@ -41,7 +41,8 @@ describe('A1 — an id the provider’s page lists is never "not recognised"', (
     expect(ls[0]!.title).toBe(
       // Amendment B1 rewords the A1 line by the row's heading (tests/amendment-b-042.test.ts)
       // 0.4.4 (R6): the page by its own title, "Gemini deprecations"
-      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it among its preview models; its page names `gemini-4-live`",
+      // 0.4.13: the page read 2026-12-20 renamed the heading and the replacement (until 0.4.13: "among its preview models", `gemini-4-live`)
+      "On Google's own API, `gemini-3.1-flash-live-preview` has no shutdown date announced: Google's Gemini deprecations page lists it under its heading “Preview and experimental models”; its page names `gemini-live-1`",
     );
     expect(ls[0]!.basis).toMatch(/^Google's Gemini deprecations page, read in this run \(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\): https:\/\/aistudio\.google\.com\/docs\/deprecations\.md$/); // 0.4.12 (Amendment A1): the .md address
     expect(res.card).not.toContain('not recognised');

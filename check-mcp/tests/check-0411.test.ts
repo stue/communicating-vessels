@@ -263,11 +263,12 @@ describe('R3 — a callout that gives the shutdown date of a row with no route i
     expect(ok.rows.find((x) => x.id === 'lyria-mini-a')).toMatchObject({ notice: '`lyria-mini-a` is deprecated and will shut down on December 15, 2026.', shutdown: '2026-12-15' });
   });
 
-  it('(d) the three notices the ledger held on main are byte for byte the same (sha256 of each, as on main d75165e)', () => {
+  it('(d) the three notices the ledger holds are byte for byte the page’s (sha256 of each, as read 2026-12-20)', () => {
+    // 0.4.13: all three moved on the page read 2026-12-20 (until 0.4.13: 987c6b60…, 760d874a…, 779d898f…, as on main d75165e)
     const sha = (s: string | undefined) => createHash('sha256').update(s ?? '').digest('hex');
-    expect(sha(row('gemini-4-argon').notice)).toBe('987c6b60a90364c89733dd408c8bb8cd37529914475d5863bcaf3f210211b246');
-    expect(sha(row('gemini-2.5-pro').notice)).toBe('760d874aa6859e6691245a03df8718715df1f65ef87801a1a650f7df9f8a1458');
-    expect(sha(row('gemini-2.5-flash').notice)).toBe('779d898fb1dc6f112a022a942984f493065120183c743dc1a9ca58bf3e460ab0');
+    expect(sha(row('gemini-4-argon').notice)).toBe('d6b4c664cf56a7cb27e1c38913c524384e151bcea6ed049ddeffe1b98522adaa');
+    expect(sha(row('gemini-2.5-pro').notice)).toBe('a402cc7a56c5eba08dfafb5c7f66a6e772fbe7e93627d18b0731c38a70afb901');
+    expect(sha(row('gemini-2.5-flash').notice)).toBe('367782a9f06e0d8605ce12f4217004b0ff3cff3fcd151abd6f01ef3e17dee1fb');
   });
 });
 
@@ -317,8 +318,10 @@ describe('R5, R6 — the fine-tune sentences as the page writes them on 2026-12-
   });
 
   it('R6: "existing fine-tuned models" quotes the page’s present sentence', () => {
+    // 0.4.13 (R2): as the page writes it read 2026-12-20, links kept; it names no API any more (until 0.4.13: "You can continue to use
+    // each model ID for inference through the Chat Completions and Responses APIs until its base model shuts down.")
     expect(def('existing fine-tuned models')).toBe(
-      'You can continue to use each model ID for inference through the Chat Completions and Responses APIs until its base model shuts down.',
+      'You can still [list the models your project can access](https://developers.openai.com/api/reference/resources/models/methods/list) and [use each fine-tuned model for inference](https://developers.openai.com/api/docs/guides/supervised-fine-tuning.md#try-using-your-fine-tuned-model) until its base model shuts down.',
     );
   });
 

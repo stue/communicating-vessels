@@ -26,11 +26,12 @@ describe('0.4.2 R1 — the ledger, re-read from all four providers', () => {
     expect(hits.map((r) => r.id)).toEqual([]);
   });
 
-  it('the four Google rows whose date moved say what the page said at the 2026-11-14T21:44Z read', () => {
+  it('the four Google rows whose date moved on 2026-11-14 say what the page says as read now', () => {
+    // 0.4.13: the three TTS previews' date moved again, to January 30, 2027 (until 0.4.13: December 18, 2026, as read from 2026-11-14)
     for (const id of ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts']) {
       expect(row(id)?.word, id).toBe('scheduled for shutdown');
-      expect(row(id)?.shutdownFloor, id).toBe('2026-12-18');
-      expect(row(id)?.dateText, id).toBe('December 18, 2026');
+      expect(row(id)?.shutdownFloor, id).toBe('2027-01-30');
+      expect(row(id)?.dateText, id).toBe('January 30, 2027');
     }
     expect(row('gemini-2.5-flash-native-audio-preview-12-2025')?.shutdownFloor).toBe('2027-03-31');
     expect(row('gemini-2.5-flash-native-audio-preview-12-2025')?.dateText).toBe('March 31, 2027');

@@ -498,6 +498,38 @@ export function googleRoute(cell, id) {
   return { to };
 }
 
+/** Adverbs and auxiliaries that may stand between a route's subject and its verb; never a negation. */
+const ROUTE_AUX = '(?:(?:will|are|be|being|now|currently|automatically)\\s+)*';
+/** The ids requests are said to go to, in code marks, joined by commas, "and" or "or". */
+const ROUTE_IDS = '`[^`]+`(?:(?:,| and|, and| or)\\s+`[^`]+`)*';
+/**
+ * The two forms of a sentence that limits a route to existing projects: "API requests to `x` from existing projects automatically
+ * route to `y`" (Google's page read 2026-12-20; "from existing projects to `x`" is read too), and "routes API requests from
+ * existing projects to `y`" (the verb first, as the page's other routed cells have it). The phrase stands between the requests and
+ * the route, so one said of anything else is no match.
+ */
+const ROUTE_LIMITED = [
+  new RegExp(`\\brequests(?:\\s+to\\s+(?<ids>${ROUTE_IDS}))?\\s+from\\s+existing\\s+projects(?:\\s+to\\s+(?<after>${ROUTE_IDS}))?\\s+${ROUTE_AUX}(?:re)?route[sd]?\\s+to\\s+(?:the replacement model,\\s+)?\`(?<to>[^\`]+)\``, 'gi'),
+  new RegExp(`\\b(?:re)?rout(?:e|es|ing)\\s+(?:API\\s+)?requests(?:\\s+to\\s+(?<ids>${ROUTE_IDS}))?\\s+from\\s+existing\\s+projects\\s+to\\s+(?:the replacement model,\\s+)?\`(?<to>[^\`]+)\``, 'gi'),
+];
+
+/**
+ * 0.4.13: does the page limit this row's route to existing projects? When its words, in the row's line or in the notice above it,
+ * say in the sentence that states the route that the requests routed to the row's target are those "from existing projects". Read
+ * from the page's words, never from the id; a negated route, another target, or other ids named as the requests' is no match. The
+ * card's title and `--model-facts` then name the limit where they say where the requests route.
+ * @param {{ id: string, quote: string, notice?: string, routesTo?: string }} row
+ */
+export function routesExistingProjectsOnly(row) {
+  if (!row.routesTo) return false;
+  return [row.quote, row.notice ?? ''].some((s) => {
+    const t = matchForm(s).replace(ROUTE_NEGATED, (m) => ' '.repeat(m.length));
+    return ROUTE_LIMITED.some((re) =>
+      [...t.matchAll(re)].some(({ groups: g }) => g.to === row.routesTo && [g.ids, g.after].every((ids) => ids === undefined || ids.includes(`\`${row.id}\``))),
+    );
+  });
+}
+
 /**
  * 0.4.11 (R3): the sentences of a callout's text (flattened): split after a full stop, a "!" or a "?" that a space follows,
  * so the full stop of a version ("3.5") or of an address does not end one.
@@ -565,9 +597,10 @@ export function googleNotices(dep) {
     // under "### Deprecated models" of the same section. A callout under a "### " heading reads that table only, as before.
     const own = tables.filter((r) => r.h2 === c.h2 && (r.h3 ?? null) === c.h3);
     const section = c.h3 === null ? [...own, ...tables.filter((r) => r.h2 === c.h2 && r.h3 !== null)] : own;
-    const rowOf = (id) => section.find((r) => (r.cells[0] ?? '').includes(`\`${id}\``));
+    // 0.4.13 (R3): a row is a callout's by its model cell's ids (until 0.4.13 by any code span of the cell, a qualifier too)
+    const rowOf = (id) => section.find((r) => modelCell(r.cells[0]).ids.includes(id));
     // 0.4.11 (R2): the one route reading (until 0.4.11 `/rout/i`, so a cell that says requests are not rerouted routed)
-    const idOf = (r) => /`([^`]+)`/.exec(r.cells[0] ?? '')?.[1] ?? '';
+    const idOf = (r) => modelCell(r.cells[0]).ids[0] ?? '';
     const routeOf = (r) => googleRoute(r.cells[3] ?? '', idOf(r)).to;
     const named = ids.map((id) => ({ id, r: rowOf(id) })).filter((x) => x.r);
     const routed = named.filter((x) => routeOf(x.r));
@@ -597,7 +630,7 @@ export function googleNotices(dep) {
         notes.push(`google: also named by the notice ${where}: \`${id}\`, a row of that table whose shutdown date the notice does not give with its id in one sentence; it is not that row's notice`);
       // 0.4.11 (Amendment A, ruling 4): R3's "on a table of the page" is read as "the model id of a row" (a row's first
       // cell), not any cell: `BidiGenerateMusic` stands in Lyria's replacement cell and is still not an id
-      const onTables = new Set(tables.flatMap((r) => [...(r.cells[0] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1])));
+      const onTables = new Set(tables.flatMap((r) => modelCell(r.cells[0]).ids));
       for (const id of stray)
         notes.push(
           onTables.has(id)
@@ -653,7 +686,7 @@ export function anthropicStatusRows(text) {
 
 /**
  * Anthropic's "## Deprecation history" tables, row by row in page order, as the generator reads them:
- * { id, retirementText, replacement, note, section, line } — `section` the "### " heading above the row, `note` the
+ * { id, qualifier, retirementText, replacement, note, section, line } — `section` the "### " heading above the row, `note` the
  * "This model was / These models were retired <date>." sentence under that heading, when there is one.
  */
 export function anthropicHistoryRows(text) {
@@ -672,8 +705,11 @@ export function anthropicHistoryRows(text) {
     }
     const nm = /(This model was|These models were) retired ([A-Z][a-z]+ \d{1,2}, \d{4})\./.exec(ln);
     if (nm) note = nm[0];
-    const rm = /^\|\s*([^|]+?)\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*$/.exec(ln);
-    if (rm) out.push({ id: rm[2], retirementText: rm[1], replacement: rm[3], note, section, line: ln.trim() });
+    // 0.4.13 (R3): the model cell through modelCell, so a qualifier after the id is kept as one
+    const rm = /^\|\s*([^|]+?)\s*\|\s*(`[^`]+`(?:\s*\(\s*`[^`]+`\s*\))?)\s*\|\s*`([^`]+)`\s*\|\s*$/.exec(ln);
+    if (!rm) continue;
+    const { ids, qualifier } = modelCell(rm[2]);
+    out.push({ id: ids[0], ...(qualifier ? { qualifier } : {}), retirementText: rm[1], replacement: rm[3], note, section, line: ln.trim() });
   }
   return out;
 }
@@ -717,6 +753,81 @@ export function openaiTableRows(text) {
   return out;
 }
 
+// ── 0.4.13 (R3): a model cell, read for the id that is the model ────────
+/** A cell that opens with the model's display name, its snapshots in a parenthesis ("GPT-4o (`gpt-4o-2024-08-06`, …"): the name. */
+const DISPLAY_CELL = /^([A-Z][A-Za-z0-9.\- ]*?) \(`/;
+
+/**
+ * 0.4.13 (R3): the one reading of a table's model cell, shared by every place that takes ids from one (the generator, the
+ * notices, `tableIds` for the table sweep and the second rows, the drift script). `shape` says what the cell is:
+ *  - 'none': no code span (a header cell, "Agent Builder");
+ *  - 'one': one code span, whatever text stands beside it;
+ *  - 'qualified': a code span followed by a parenthesis that holds one code span and nothing else
+ *    ("`gemini-live-duplex-1` (`v1beta`)", Google's page read 2026-12-20): the first is the id; the second is the page's
+ *    `qualifier` of it, never an id (until 0.4.13 `tableIds` gave both as ids, so the table sweep called `v1beta` a model
+ *    this check does not recognise);
+ *  - 'list': code spans joined by commas ("`gpt-5`, `gpt-5-2025-08-07`");
+ *  - 'including': an id, then the ids the page says it includes ("`gpt-4-0125-preview` (including `…` and `…`, which …)");
+ *  - 'display': a display name and its snapshots in a parenthesis, joined by commas;
+ *  - 'unknown': two code spans or more in any other form; `ids` is every span, so nothing on the page goes unsaid, and the
+ *    generator stops on it (`modelCellStops`).
+ * Links are reduced to their text and empty anchors removed first.
+ * @param {string} cell the cell as the page writes it
+ * @returns {{ shape: 'none' | 'one' | 'qualified' | 'list' | 'including' | 'display' | 'unknown', ids: string[], qualifier?: string }}
+ */
+export function modelCell(cell) {
+  const c = flat(unlinked(unanchored(cell ?? '')));
+  const ids = [...c.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  if (ids.length === 0) return { shape: 'none', ids };
+  if (ids.length === 1) return { shape: 'one', ids };
+  if (/^`[^`]+` ?\( ?`[^`]+` ?\)[^`]*$/.test(c)) return { shape: 'qualified', ids: [ids[0]], qualifier: ids[1] };
+  if (/^`[^`]+`(?: ?, ?`[^`]+`)+$/.test(c)) return { shape: 'list', ids };
+  if (/^`[^`]+` ?\(including `[^`]+`(?:(?:,| and|, and) `[^`]+`)*[^`]*\)$/.test(c)) return { shape: 'including', ids };
+  if (DISPLAY_CELL.test(c) && /^[^`]*`[^`]+`(?: ?, ?`[^`]+`)+\)[^`]*$/.test(c)) return { shape: 'display', ids };
+  return { shape: 'unknown', ids };
+}
+
+/** 0.4.13 (R3): does an OpenAI cell name a model (an id or a display name first), not a feature ("Fine-tuning on `ada`")? */
+const namesModel = (cell) => cell.startsWith('`') || DISPLAY_CELL.test(cell);
+
+/**
+ * 0.4.13 (R3): the rows of a provider's tables whose model cell is not a shape this version reads, in words; [] when every one
+ * is. The generator stops on any, as it does on a state word it does not know, so a row is never read for the wrong id and
+ * never dropped without a word. A Google or an Anthropic row is one model's, so a cell of several ids is not known there;
+ * an Anthropic row its two parsers did not take at all is one of these too.
+ * @param {string} file the saved file name  @param {string} text the page's text, as pageTextOf gives it
+ * @returns {string[]}
+ */
+export function modelCellStops(file, text) {
+  const out = [];
+  const add = (cell, table, line) => out.push(`the model cell "${cell}" under "${table}" is not a shape this version reads\n  row: ${line}`);
+  if (file === 'google-deprecations.html') {
+    for (const r of googleTableRows(text))
+      if (!['none', 'one', 'qualified'].includes(modelCell(r.cells[0]).shape)) add(r.cells[0], `## ${r.h2 ?? ''}${r.h3 ? ` › ${r.h3}` : ''}`, googleRowCells(r).join(' | '));
+  } else if (file === 'openai-deprecations.md') {
+    for (const r of openaiTableRows(text)) {
+      const c = openaiColumns(r.header);
+      const cell = c.date === -1 || c.model === -1 ? '' : (r.cells[c.model] ?? '');
+      if (namesModel(cell) && modelCell(cell).shape === 'unknown') add(cell, r.part === 'upcoming' ? '## Upcoming deprecations' : '## Past deprecations', r.line);
+    }
+  } else if (file === 'anthropic-deprecations.md') {
+    for (const [heading, column, read] of [
+      ['Model status', 'API model name', anthropicStatusRows(text)],
+      ['Deprecation history', 'Deprecated model', anthropicHistoryRows(text)],
+    ]) {
+      const lines = new Set(read.map((r) => r.line));
+      for (const t of mdTables((mdSection(unanchored(text), heading) ?? []).map((l) => l.trim()))) {
+        const i = t.header.findIndex((h) => h.toLowerCase() === column.toLowerCase());
+        if (i === -1) continue;
+        t.lines.forEach((l, k) => {
+          if (!lines.has(l)) add(t.rows[k][i] ?? '', `## ${heading}`, l);
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** The columns of an OpenAI deprecations table the generator reads, by index (-1 when the table has none). */
 export function openaiColumns(header) {
   return {
@@ -733,7 +844,7 @@ export const TABLE_ID = /^[a-z0-9][a-z0-9.:-]*$/i;
 
 /**
  * Every model id on a provider's deprecation tables, row by row, read by the parsers above (never from the ledger):
- * { id, table, line, kind } — `table` the table in words; `kind` 'model' for a model cell the generator writes rows
+ * { id, table, line, kind } — the ids as `modelCell` reads the cell (0.4.13, R3), `table` the table in words; `kind` 'model' for a model cell the generator writes rows
  * from, 'feature' for an id inside an OpenAI cell the generator skips as not a model ("New fine-tuning training on
  * `babbage-002`"). Pages with no tables (the release notes, DeepSeek's pages, the model pages) give none.
  * @param {string} file the saved file name  @param {string} text the page's text, as pageTextOf gives it
@@ -748,14 +859,14 @@ export function tableIds(file, text) {
       const c = openaiColumns(r.header);
       if (c.date === -1 || c.model === -1) continue;
       const cell = r.cells[c.model] ?? '';
-      const model = cell.startsWith('`') || /^([A-Z][A-Za-z0-9.\- ]*?) \(`/.test(cell);
-      const ids = [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((id) => TABLE_ID.test(id));
+      const model = namesModel(cell);
+      const ids = modelCell(cell).ids.filter((id) => TABLE_ID.test(id));
       const table = `${r.part === 'upcoming' ? '## Upcoming deprecations' : '## Past deprecations'}${r.section ? ` › ${r.section}` : ''}`;
       for (const id of ids) out.push({ id, table, line: r.line, kind: model ? 'model' : 'feature' });
     }
   } else if (file === 'google-deprecations.html') {
     for (const r of googleTableRows(text)) {
-      const ids = [...(r.cells[0] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      const { ids } = modelCell(r.cells[0]);
       const table = `## ${r.h2 ?? ''}${r.h3 ? ` › ${r.h3}` : ''}`;
       for (const id of ids) out.push({ id, table, line: googleRowCells(r).join(' | '), kind: 'model' });
     }
@@ -803,7 +914,7 @@ function mdSection(text, heading) {
   }
   return out;
 }
-/** Every markdown table in some lines: { header, rows }. */
+/** Every markdown table in some lines: { header, rows, lines } — `lines` the rows as written (0.4.13). */
 function mdTables(lines) {
   const tables = [];
   let cur = null;
@@ -815,9 +926,12 @@ function mdTables(lines) {
     const cells = mdCells(l);
     if (isSeparator(cells)) continue;
     if (!cur) {
-      cur = { header: cells, rows: [] };
+      cur = { header: cells, rows: [], lines: [] };
       tables.push(cur);
-    } else cur.rows.push(cells);
+    } else {
+      cur.rows.push(cells);
+      cur.lines.push(l);
+    }
   }
   return tables;
 }
