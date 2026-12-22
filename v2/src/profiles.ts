@@ -4267,7 +4267,9 @@ const PROFILES_RAW: ModelProfile[] = [
     // named on 2026-09-11. Same fix-shape as gemini-3.5-flash-lite below.
     versionAdded: '2.0.0-alpha.86',
     provider: 'google',
-    status: 'current',
+    // alpha.143 — `legacy` (was: 'current', until 2026-12-22). The seat moved it on 2026-12-20, when Google's page said
+    // requests for this id are answered by `gemini-3.8-flash`: the id can no longer lead its family as itself.
+    status: 'legacy',
     // alpha.127 — the provider's word, read 2026-11-03 on this model's page
     // (https://aistudio.google.com/docs/models/gemini-3.7-flash;
     // https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash 301s there): Versions row "Deprecated:
@@ -4278,12 +4280,11 @@ const PROFILES_RAW: ModelProfile[] = [
     // endpoint is not shutting down and automatically routes API requests to `gemini-3.8-flash`") and
     // Recommended replacement `gemini-3.8-flash`; no floor is written because the page names no date.
     // Google's own words are Stable / Preview / Deprecated (/ Shut down); Stable and Preview — served, not
-    // deprecated — are written `active`. `status` above is unchanged: it moves on a measurement (golden
-    // eval), on the provider's `retired`, or when the seat records why — never on this field.
-    // Not a chain head on the build day (4th of plan, 5th of generate/ask/extract/transform, 2nd of hunt in
-    // the starter chains); the routing to gemini-3.8-flash means calls here are served by 3.8 — a measurement
-    // question for the seat, named in the alpha.127 PR.
-    providerLifecycle: { status: 'deprecated', readOn: '2026-11-03', url: 'https://aistudio.google.com/docs/models/gemini-3.7-flash', replacement: 'gemini-3.8-flash' },
+    // deprecated — are written `active`. `status` above moved to legacy because the seat recorded why, on
+    // 2026-12-20, the day this page was read again (the reason is beside `status`). (was: readOn '2026-11-03', and
+    // "`status` above is unchanged: it moves on a measurement (golden eval), on the provider's `retired`, or when the
+    // seat records why — never on this field", until 2026-12-22)
+    providerLifecycle: { status: 'deprecated', readOn: '2026-12-20', url: 'https://aistudio.google.com/docs/models/gemini-3.7-flash', replacement: 'gemini-3.8-flash' },
     // alpha.124 — read 2026-10-24 on https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash — the page says 'Inputs: Text, Image, Video, Audio, and PDF'.
     inputModalities: ['text', 'image', 'audio', 'video', 'pdf'],
     maxContextTokens: 1_048_576,

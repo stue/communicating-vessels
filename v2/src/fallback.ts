@@ -502,7 +502,10 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     { id: 'claude-sonnet-4-6', grounding: 'judgment', reason: 'alpha.108: the brain chain\'s tier 0 — kept through the 2026-09-05 additive re-anchor; nothing has measured sonnet-5 better on plan. Bundle follows the brain so cold == warm. sonnet-5 sits directly behind it (deprecation cover, not replacement): if 4-6 is retired the chain walks on without a gap.' },
     { id: 'claude-sonnet-5', grounding: 'judgment', reason: 'alpha.108: tier 1 — the current successor behind the measured/kept 4-6 head (deprecation cover). Previously head from alpha.90 by judgment. Reasoning + cost balance — engineer pick. alpha.90: retargeted from legacy claude-sonnet-4-6' },
     { id: 'claude-opus-5', grounding: 'judgment', reason: 'Same-provider walk-UP on 429 (rare exception to "always cheaper"). alpha.90: retargeted from legacy claude-opus-4-7' },
-    { id: 'gemini-3.7-flash', grounding: 'judgment', reason: 'alpha.101: cross-provider anchor = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; docs-verified, zero observed rows — a chain TAIL, served only when the tiers above fail). alpha.86 history: replaced availability-restricted gemini-2.5-pro' },
+    // alpha.143 — the Google tier names gemini-3.8-flash, which Google's page says answers requests for
+    // gemini-3.7-flash (read 2026-12-20). (was: { id: 'gemini-3.7-flash', grounding: 'judgment' } here,
+    // and gemini-3.8-flash at the chain's end, until 2026-12-22)
+    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'Cross-provider anchor, a chain tail served only when the tiers above fail: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).' },
     { id: 'deepseek-v4-pro', grounding: 'judgment', reason: 'Tier 3 cost floor — no brain evidence yet' },
     { id: 'gpt-5.4', grounding: 'judgment', reason: 'alpha.33: third-provider tail (archetypePerf=7) — closes openai-in-default-fallback-chains' },
     // alpha.135 — the brain's added tiers, behind the bundled six, in the brain's order (read
@@ -510,7 +513,6 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     // `getStarterChain()`, or by the call-time cross-provider tail.
     { id: 'claude-sonnet-5-5', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 2 (version_added 2.0.0-alpha.121, inserted behind claude-sonnet-5 by cold-start judgment), placed behind the bundled six so a cold call and a warm call score the same candidates' },
     { id: 'claude-opus-5-5', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 4 (version_added 2.0.0-alpha.121, inserted behind claude-opus-5 by cold-start judgment), placed behind the bundled six so a cold call and a warm call score the same candidates' },
-    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 6 (version_added 2.0.0-alpha.109, the additive re-anchor of 2026-09-11 behind legacy gemini-3.5-flash), placed behind the bundled six so a cold call and a warm call score the same candidates' },
   ],
   // Quality + cost match.
   generate: [
@@ -520,7 +522,10 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     { id: 'claude-sonnet-5-5', grounding: 'judgment', reason: 'alpha.136: second on generate, by judgment over a MEASUREMENT — golden run #64 (playbacksam/generate, incumbent claude-sonnet-4-6, 44W/3T/2L of 49, PROMOTE-READY) at a p50 latency ratio of 2.60 and $0.636 against $0.227 over the set; a default chain is served to callers who did not ask for that trade, so the head stays on claude-sonnet-4-6 and a caller who wants the quality at the latency prefers this model. What would reverse it: a consumer\'s word that it wants the trade, or claude-sonnet-4-6 within 60 days of its page\'s date (2027-02-17). (was: tier 6, a brain tier alpha.135 brought over, until alpha.136)' },
     { id: 'claude-sonnet-5', grounding: 'judgment', reason: 'alpha.108: tier 1 — the current successor behind the measured/kept 4-6 head (deprecation cover). Previously head from alpha.90 by judgment. Quality + cost match — engineer pick. alpha.90: retargeted from legacy claude-sonnet-4-6. alpha.136: tier 2, behind claude-sonnet-5-5 (golden run #23 declined it against claude-sonnet-4-6; #64 did not decline claude-sonnet-5-5)' },
     { id: 'claude-haiku-5-5', grounding: 'measured', reason: 'alpha.136: the Haiku tier on a MEASUREMENT — golden run #65 (playbacksam/generate, incumbent claude-haiku-4-5, 45W/2T/3L of 50, PROMOTE-READY; $0.040 against $0.135 over the set). claude-haiku-4-5 left this chain the same release (its page: legacy, retirement floor 2026-10-15 passed). (was: directly behind claude-haiku-4-5 as deprecation cover, unmeasured — alpha.125 — until alpha.136)', n: 50 },
-    { id: 'gemini-3.7-flash', grounding: 'judgment', reason: 'alpha.101: cross-provider anchor = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; docs-verified, zero observed rows — a chain TAIL, served only when the tiers above fail). alpha.86 history: replaced availability-restricted gemini-2.5-pro' },
+    // alpha.143 — the Google tier names gemini-3.8-flash, which Google's page says answers requests for
+    // gemini-3.7-flash (read 2026-12-20). (was: { id: 'gemini-3.7-flash', grounding: 'judgment' } here,
+    // and gemini-3.8-flash at the chain's end, until 2026-12-22)
+    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'Cross-provider anchor, a chain tail served only when the tiers above fail: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).' },
     { id: 'gpt-5.4-mini', grounding: 'judgment', reason: 'alpha.16: third-provider tail (archetypePerf=7) — closes mono-Anthropic gap' },
     // alpha.136 (Amendment A4) — claude-haiku-4-5 left generate: Anthropic's page lists it legacy with a retirement floor
     // (2026-10-15) already past, and alpha.135's rule (no added tier reads legacy on its page) holds for the bundle's tiers.
@@ -528,7 +533,6 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     // step-down' } at tier 2, until alpha.136)
     // alpha.135 — the brain's added tiers, behind the bundled six (read 2026-11-20T21:45Z).
     { id: 'deepseek-v4-pro', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 5 (version_added 2.0.0-alpha.16, the V4-Pro elevation of master plan §5.1), placed behind the bundled six so a cold call and a warm call score the same candidates' },
-    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 7 (version_added 2.0.0-alpha.109, the additive re-anchor of 2026-09-11 behind legacy gemini-3.5-flash), placed behind the bundled six so a cold call and a warm call score the same candidates' },
   ],
   // ask::sonnet — STARTER_CHAINS calls this "Quality + cost match" but
   // tt-intel s78 prod data showed 27% empty rate. Labeled 'judgment' until
@@ -538,12 +542,14 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     { id: 'claude-sonnet-5', grounding: 'judgment', reason: 'alpha.108: tier 1 — the current successor behind the measured/kept 4-6 head (deprecation cover). Previously head from alpha.90 by judgment. Quality + cost match — engineer pick. alpha.90: retargeted from legacy claude-sonnet-4-6 (whose tt-intel s78 27% empty rate was never validated; the empty-rate NOTE does not transfer to sonnet-5 — fresh model, fresh measurement)' },
     { id: 'claude-haiku-5-5', grounding: 'measured', reason: 'alpha.125: moved directly AHEAD of haiku-4-5 on a MEASUREMENT — golden run #45 (playbacksam/ask, 6W/22T/2L of 30 = 93%, judge claude-opus-5, bar 80%) PROMOTE-READY. haiku-4-5 (Legacy on Anthropic\'s page, read 2026-10-25) stays directly behind it. (was: directly behind haiku-4-5, unmeasured, until the run landed 2026-10-25)', n: 30 },
     { id: 'claude-haiku-4-5', grounding: 'judgment', reason: 'Same-provider step-down' },
-    { id: 'gemini-3.7-flash', grounding: 'judgment', reason: 'alpha.101: cross-provider anchor = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; docs-verified, zero observed rows — a chain TAIL, served only when the tiers above fail). alpha.86 history: replaced availability-restricted gemini-2.5-pro' },
+    // alpha.143 — the Google tier names gemini-3.8-flash, which Google's page says answers requests for
+    // gemini-3.7-flash (read 2026-12-20). (was: { id: 'gemini-3.7-flash', grounding: 'judgment' } here,
+    // and gemini-3.8-flash at the chain's end, until 2026-12-22)
+    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'Cross-provider anchor, a chain tail served only when the tiers above fail: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).' },
     { id: 'gpt-5.4-mini', grounding: 'judgment', reason: 'alpha.16: third-provider tail (archetypePerf=7)' },
     // alpha.135 — the brain's added tiers, behind the bundled six (read 2026-11-20T21:45Z).
     { id: 'claude-sonnet-5-5', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 2 (version_added 2.0.0-alpha.121, inserted behind claude-sonnet-5 by cold-start judgment), placed behind the bundled six so a cold call and a warm call score the same candidates' },
     { id: 'deepseek-v4-pro', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 5 (version_added 2.0.0-alpha.16, the V4-Pro elevation of master plan §5.1), placed behind the bundled six so a cold call and a warm call score the same candidates' },
-    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 7 (version_added 2.0.0-alpha.109, the additive re-anchor of 2026-09-11 behind legacy gemini-3.5-flash), placed behind the bundled six so a cold call and a warm call score the same candidates' },
   ],
   // Structured-output archetype — Flash skipped (alpha.8 MAX_TOKENS cliff,
   // capability-fact); DeepSeek skipped (no brain evidence).
@@ -556,14 +562,16 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     // alpha.136 (Amendment A4) — claude-haiku-4-5 left extract: Anthropic's page lists it legacy with a retirement floor
     // (2026-10-15) already past. Migration 106 switches its brain row off. (was: { id: 'claude-haiku-4-5', grounding:
     // 'judgment', reason: 'Same-provider step-down with native structured output' } at tier 3, until alpha.136)
-    { id: 'gemini-3.7-flash', grounding: 'judgment', reason: 'alpha.101: cross-provider anchor with native structured output = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; zero observed rows — a chain tail)' },
+    // alpha.143 — the Google tier names gemini-3.8-flash, which Google's page says answers requests for
+    // gemini-3.7-flash (read 2026-12-20). (was: { id: 'gemini-3.7-flash', grounding: 'judgment' } here,
+    // and gemini-3.8-flash at the chain's end, until 2026-12-22)
+    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'Cross-provider anchor with native structured output, a chain tail served only when the tiers above fail: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).' },
     { id: 'gpt-5.4', grounding: 'capability-fact', reason: 'alpha.16: third-provider floor — native structured-output capability (archetypePerf=8)' },
     // alpha.135 — the brain's added tiers, behind the bundled six (read 2026-11-20T21:45Z). This
     // is the chain that served tt-intelligence's tiles read claude-sonnet-5-5 warm and
     // claude-haiku-5-5 cold on 2026-11-20 (brain rows 4374 and 4370): the bundled six first on
     // both surfaces makes the pick one. (alpha.136: claude-sonnet-5-5 left this tail for the head.)
     { id: 'deepseek-v4-pro', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 5 (version_added 2.0.0-alpha.16, the V4-Pro elevation of master plan §5.1; declares no image input, so an image call drops it), placed behind the bundled six so a cold call and a warm call score the same candidates' },
-    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 7 (version_added 2.0.0-alpha.109, the additive re-anchor of 2026-09-11 behind legacy gemini-3.5-flash), placed behind the bundled six so a cold call and a warm call score the same candidates' },
   ],
   // Forgiving archetype — Sonnet primary but Flash safely floors it.
   transform: [
@@ -571,14 +579,16 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
     { id: 'claude-sonnet-5', grounding: 'judgment', reason: 'alpha.108: tier 1 — the current successor behind the measured/kept 4-6 head (deprecation cover). Previously head from alpha.90 by judgment. Quality anchor — engineer pick. alpha.90: retargeted from legacy claude-sonnet-4-6' },
     { id: 'claude-haiku-4-5', grounding: 'judgment', reason: 'Same-provider step-down' },
     { id: 'claude-haiku-5-5', grounding: 'judgment', reason: 'alpha.125: Anthropic lists haiku-4-5 under Legacy (2026-10-25 read; retirement floor 2026-10-15 passed) — 5.5 enters directly behind it as deprecation cover, unmeasured; moves ahead only on a golden measurement' },
-    { id: 'gemini-3.7-flash', grounding: 'judgment', reason: 'alpha.101: cross-provider anchor = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; docs-verified, zero observed rows — a chain TAIL, served only when the tiers above fail). alpha.86 history: replaced availability-restricted gemini-2.5-pro' },
+    // alpha.143 — the Google tier names gemini-3.8-flash, which Google's page says answers requests for
+    // gemini-3.7-flash (read 2026-12-20). (was: { id: 'gemini-3.7-flash', grounding: 'judgment' } here,
+    // and gemini-3.8-flash at the chain's end, until 2026-12-22)
+    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'Cross-provider anchor, a chain tail served only when the tiers above fail: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).' },
     { id: 'gpt-5.4-mini', grounding: 'judgment', reason: 'alpha.108: moved ahead of the Google cost floor so the default chain (depth 5) keeps three providers. alpha.33: third-provider tail (archetypePerf=7) — closes openai-in-default-fallback-chains' },
     // alpha.130: the gemini-2.5-flash cost floor left the chain (Google: deprecated, shutdown
     // 2026-12-01). (was: { id: 'gemini-2.5-flash', reason: 'Cost floor — forgiving archetype tolerates Flash' }, until 2026-11-09)
     // alpha.135 — the brain's added tiers, behind the bundled six (read 2026-11-20T21:45Z).
     { id: 'claude-sonnet-5-5', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 2 (version_added 2.0.0-alpha.121, inserted behind claude-sonnet-5 by cold-start judgment), placed behind the bundled six so a cold call and a warm call score the same candidates' },
     { id: 'deepseek-v4-pro', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 5 (version_added 2.0.0-alpha.16, the V4-Pro elevation of master plan §5.1), placed behind the bundled six so a cold call and a warm call score the same candidates' },
-    { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.135: brain tier, added 2026-11-20; not a bundle ruling — brain tier 7 (version_added 2.0.0-alpha.109, the additive re-anchor of 2026-09-11 behind legacy gemini-3.5-flash), placed behind the bundled six so a cold call and a warm call score the same candidates' },
   ],
   // Parallel-tool throughput champion — Flash leads on the L-040 cliff
   // (capability-fact: Flash 15-75 parallel calls/step vs DeepSeek 7-8).
@@ -586,7 +596,9 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
   // dated retirement (2026-12-01); no hunt golden set exists, so the new head is placed, not measured.
   hunt: [
     { id: 'gemini-3.8-flash', grounding: 'judgment', reason: 'alpha.130: head UNMEASURED — placed by Google\'s 2026-12-01 retirement of gemini-2.5-flash (no hunt golden set exists on any app) and the curated hunt 9 (Flash-family parallel-tool tier, L-040, family-labelled): the best-scored Google flash whose provider lifecycle is active and whose kgauto status is current. List price $0.75 / $3.75 per 1M (through 2026-12-31; $1.50 / $7.50 from 2027-01-01) against the retired head\'s $0.30 / $2.50 — 2.5× on input, 1.5× on output. 3 hunt calls in 30 d on the brain, all already naming this model (tt-intelligence). gemini-3.5-flash-lite (hunt 5, under the floor 6) is NOT placed here: Google routing the retired id to it is Google\'s choice, not a measurement.' },
-    { id: 'gemini-3.7-flash', grounding: 'capability-fact', reason: 'alpha.101: parallel-tool agentic tier (hunt archetypePerf 9 family-inherited, L-040 family) = the gemini-flash family head; 3.5-flash legacy per Google 2026-09-03' },
+    // alpha.143 — gemini-3.7-flash left hunt: Google's page says its requests are answered by gemini-3.8-flash,
+    // which already leads at 0 and carries the parallel-tool reason. (was: { id: 'gemini-3.7-flash',
+    // grounding: 'capability-fact', reason: 'parallel-tool agentic tier …' } at tier 1, until 2026-12-22)
     { id: 'claude-sonnet-5', grounding: 'judgment', reason: 'Quality safety net for blocked-Flash case. alpha.90: retargeted from legacy claude-sonnet-4-6' },
     { id: 'claude-haiku-4-5', grounding: 'judgment', reason: 'Reduced tool budget — cliff at 16 fires' },
     { id: 'claude-haiku-5-5', grounding: 'judgment', reason: 'alpha.125: Anthropic lists haiku-4-5 under Legacy (2026-10-25 read; retirement floor 2026-10-15 passed) — 5.5 enters directly behind it as deprecation cover, unmeasured; moves ahead only on a golden measurement' },
@@ -725,9 +737,9 @@ const STARTER_CHAINS_BY_MODE_GROUNDED: Partial<
         reason: 'Cross-provider safety net — Sonnet handles sequential agentic loops cleanly. alpha.90: retargeted from legacy claude-sonnet-4-6',
       },
       {
-        id: 'gemini-3.7-flash',
+        id: 'gemini-3.8-flash', // alpha.143 (was: 'gemini-3.7-flash', until 2026-12-22)
         grounding: 'judgment',
-        reason: 'alpha.101: third-provider tail when no DeepSeek key reachable = the gemini-flash family head (3.5-flash legacy per Google 2026-09-03; zero observed rows — a chain tail)',
+        reason: 'Third-provider tail when no DeepSeek key is reachable: the Google Flash tier, naming gemini-3.8-flash, the model Google\'s page says answers requests for gemini-3.7-flash (read 2026-12-20).',
       },
     ],
   },

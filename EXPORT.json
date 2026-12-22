@@ -1,8 +1,8 @@
 {
-  "source_commit": "480d99c87c6c5925f20f4879225606df1c608d72",
-  "source_commit_date": "2026-12-20T07:56:25Z",
+  "source_commit": "783bf60943c0ac4689f554033180ce1dd9c34fbc",
+  "source_commit_date": "2026-12-22T20:15:00Z",
   "file_count": 174,
-  "tree_hash": "943cb82edecf9345b55b162ec8e210383a1de9c156af49d7da3e7a72874c0249",
+  "tree_hash": "7ac5bb2ebc6103fc565fc0acb371c59d7ac3c66ba9bdfee356cd04f2c3af44ec",
   "tree_hash_rule": "sha256 over the sorted lines \"<sha256>  <path>\\n\" of every file listed here; EXPORT.json is not listed",
   "files": {
     ".github/workflows/check-publish.yml": "d4f2bb3e5f0963e0de7a5281b1ae15924b9520365235619d490ac8b0aa17f482",
@@ -106,7 +106,7 @@
     "docs/reviews/tally_public.py": "5357eabeae815fbf8d1321e997a8187949da45c68724471d3448f7b86dfea552",
     "v2/LICENSE": "e88f4a1671f3c99fa23f973391d49ed1ee1d05979e3123b4152aef67dde66412",
     "v2/README.md": "41fa56fa9cafc5d19b835c5e35a930e952e973076dd2a1af7f42b8d2c4badfda",
-    "v2/package.json": "a68a1320da6ec5f9f6b817d0ccc744554f9bc7422f1fefa616ef8dea98faac47",
+    "v2/package.json": "fd7462a7d040c0c2db9b0b4969dda81963e3dfc7720abbcea33acf2cfeedfc11",
     "v2/src/advisor-rules/blocked-model-drift.ts": "e1b4d77ecdf61ba9bad306d74f88292f75bbff84ca973eac308bd496fa688388",
     "v2/src/advisor-rules/consumer-on-stale-model.ts": "18a9a4677c71ac0fe1c3d4299ffcaf1d61af8f40cae5cb0be4ca2e1665f9dbbb",
     "v2/src/advisor-rules/cross-family-fit.ts": "b393b26ffcfbc161bc94b8ffa94d8bc73d42c79e0dd9517a2ed9d03aa98e44d2",
@@ -134,7 +134,7 @@
     "v2/src/env.ts": "ff533c9172767d3d72648b47c962554094759436185d5a39ab3a964b317a1eac",
     "v2/src/exclusion-findings-brain.ts": "89de72bbb6d70b31e51ddcbe4ae379b1b5fc7728fa395bb14dacd71367cd890b",
     "v2/src/execute.ts": "b3f2ca97313e3bbe43758b7bf05ba34c7ff46dcc554fd2ba6fa98d72be9fafa8",
-    "v2/src/fallback.ts": "427f15a7cf4fe623c27ea9f14d3dedaeb68c3079531d4f5425380f3a8acfdf7f",
+    "v2/src/fallback.ts": "2d6c672a71006b2eb892ac95763dc36cb62af652a45898af8753a895086115b9",
     "v2/src/family-resolution.ts": "2b80211d08a87dff07c0b17d13488b66639ab80bfe535ae07202e95875959db4",
     "v2/src/glassbox-routes/auth.ts": "1d43da18dc606b29257ff42436e85d7b76457ff491c6d353c179f20a050d95c6",
     "v2/src/glassbox-routes/counterfactuals.ts": "139d2171bdb8f4a16d39d437895eb61928e0d6bc079a5748f2f38f8556951714",
@@ -168,7 +168,7 @@
     "v2/src/policy-match.ts": "a83c54365127d21953d47dc611943d60907c70bf0917f047694ced2cd4bce5b2",
     "v2/src/pricing-brain.ts": "c2065c771fb2bb7fc5099443de7cb48ad12257c782e0c2e80617f24443605d3b",
     "v2/src/probe.ts": "f6566ccb9f1a325ca2b9fe47666d543c25e1ada3caf1a168bca5740916a2bc94",
-    "v2/src/profiles.ts": "cdb744c117b9a8b5b8b02f3a1483c8420462ec3e4ef099274cfea4e7e09fe6fd",
+    "v2/src/profiles.ts": "c2ce3381763b74dbe793938c826849ee538b68ceb8f7278267afa3f9a19e8b8c",
     "v2/src/promote-ready-brain.ts": "1d7b8b923004aa97e5449bff629fa7c52ce295206b96fd36c1c5439eee302b47",
     "v2/src/promotions-brain.ts": "cc5320c24fe8ff00d03f45d02ac51e2fca5cfa47a5ce1fc18ea738e0eec64de0",
     "v2/src/reader.ts": "93f28c7d46e2c5b8fffcd83fab900b7f428d76130f25cfef21be508f7ce0095e",
@@ -177,7 +177,7 @@
     "v2/src/streamtext-helpers.ts": "14b69b66e618aed07cd2e55e7a669b262136cba0c88fc3c1ddb87469d9fc9ce8",
     "v2/src/tokenizer.ts": "82f486fed00a887ace09f6e2f1cb95d46315bb169982ed91e21d37815d74f263",
     "v2/src/translator.ts": "d64e68818a93e0d7aa813427c2701f6c1c30d51ddd5c54cf30353749fa395782",
-    "v2/src/version.ts": "85665a76fd51f5395a1aabaec08c74f3de240c47a51867b1bee8eae27287317b",
+    "v2/src/version.ts": "015faa27b7cb8b53cbd9951fbb0b9a6e6841f63c6fa3e102aca7d6b2feef9754",
     "v2/tsconfig.json": "0d10d9290722ed1ba31b1688f114931fee7dd502213bfcd6855eef494377d85b"
   }
 }
