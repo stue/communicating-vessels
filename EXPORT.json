@@ -1,8 +1,8 @@
 {
-  "source_commit": "783bf60943c0ac4689f554033180ce1dd9c34fbc",
-  "source_commit_date": "2026-12-22T20:15:00Z",
+  "source_commit": "93001c4cd8882c41433e0f8b07e55ffc260d0026",
+  "source_commit_date": "2026-12-23T08:26:15Z",
   "file_count": 174,
-  "tree_hash": "7ac5bb2ebc6103fc565fc0acb371c59d7ac3c66ba9bdfee356cd04f2c3af44ec",
+  "tree_hash": "832be1c14d5cbd060f6aece0d6097b904542091689dc3cb037ef22b4c9f07b3c",
   "tree_hash_rule": "sha256 over the sorted lines \"<sha256>  <path>\\n\" of every file listed here; EXPORT.json is not listed",
   "files": {
     ".github/workflows/check-publish.yml": "d4f2bb3e5f0963e0de7a5281b1ae15924b9520365235619d490ac8b0aa17f482",
@@ -106,7 +106,7 @@
     "docs/reviews/tally_public.py": "5357eabeae815fbf8d1321e997a8187949da45c68724471d3448f7b86dfea552",
     "v2/LICENSE": "e88f4a1671f3c99fa23f973391d49ed1ee1d05979e3123b4152aef67dde66412",
     "v2/README.md": "41fa56fa9cafc5d19b835c5e35a930e952e973076dd2a1af7f42b8d2c4badfda",
-    "v2/package.json": "fd7462a7d040c0c2db9b0b4969dda81963e3dfc7720abbcea33acf2cfeedfc11",
+    "v2/package.json": "f33de3cefb1207e0dcb9422e29ae9a1de568477c9315eed250d8541a167611ac",
     "v2/src/advisor-rules/blocked-model-drift.ts": "e1b4d77ecdf61ba9bad306d74f88292f75bbff84ca973eac308bd496fa688388",
     "v2/src/advisor-rules/consumer-on-stale-model.ts": "18a9a4677c71ac0fe1c3d4299ffcaf1d61af8f40cae5cb0be4ca2e1665f9dbbb",
     "v2/src/advisor-rules/cross-family-fit.ts": "b393b26ffcfbc161bc94b8ffa94d8bc73d42c79e0dd9517a2ed9d03aa98e44d2",
@@ -120,7 +120,7 @@
     "v2/src/archetype-perf-brain.ts": "4c3badee9e17270c3b57c8f7f1a8b5ca4507db2bfd50c91bd6d8eb8ac0579511",
     "v2/src/brain-proxy.ts": "45f02ca659ccd463f2f054f202c023e6bd6b271d3540cb2295cbd7418b10a875",
     "v2/src/brain-query.ts": "9cca6b220ef74b30bec692217f3586c42dbb1eeb62e633a20f29878be80528eb",
-    "v2/src/brain.ts": "3280bf33cab8b990cb993af715910b568ca7faff92e396e9a79103e7518424d6",
+    "v2/src/brain.ts": "0e050949a405885b2daf3598f3e0ea538b348ef8b7e6be3f5ce0ad39a3dba1f7",
     "v2/src/call.ts": "78ae0f4afa1d2e7621bbad3b8c12a951dff06348df055ae75eb9cd4e8222b17c",
     "v2/src/chains-brain.ts": "20769abf8a91efb10ed1a622a397e01793592dbe2df636daea47ee355b5bc54e",
     "v2/src/compatibility.ts": "757d417a1e589f8cc9b574e1e9920ecebf9b6e1ebe8fb000c6ac4adf661e6375",
@@ -137,7 +137,7 @@
     "v2/src/fallback.ts": "2d6c672a71006b2eb892ac95763dc36cb62af652a45898af8753a895086115b9",
     "v2/src/family-resolution.ts": "2b80211d08a87dff07c0b17d13488b66639ab80bfe535ae07202e95875959db4",
     "v2/src/glassbox-routes/auth.ts": "1d43da18dc606b29257ff42436e85d7b76457ff491c6d353c179f20a050d95c6",
-    "v2/src/glassbox-routes/counterfactuals.ts": "139d2171bdb8f4a16d39d437895eb61928e0d6bc079a5748f2f38f8556951714",
+    "v2/src/glassbox-routes/counterfactuals.ts": "9a742356fef6a94a60c63d6c10adc6b3c8ac5ff5540143b1812f3e0caa62a28a",
     "v2/src/glassbox-routes/format.ts": "710b09084ff6520d4e9c729dd9863ec40b7b0b654cdcfd291b0eb9cc1d8aaf19",
     "v2/src/glassbox-routes/index.ts": "7912206956e280e4bbd41126d34f6c46d7a27ec1b1196ec1cf7d2dc16a563936",
     "v2/src/glassbox-routes/projected-cost.ts": "fff21b71ee5361dbd8be4e7e94f7b48be8e652823a104dd6a04cf1f224688552",
@@ -177,7 +177,7 @@
     "v2/src/streamtext-helpers.ts": "14b69b66e618aed07cd2e55e7a669b262136cba0c88fc3c1ddb87469d9fc9ce8",
     "v2/src/tokenizer.ts": "82f486fed00a887ace09f6e2f1cb95d46315bb169982ed91e21d37815d74f263",
     "v2/src/translator.ts": "d64e68818a93e0d7aa813427c2701f6c1c30d51ddd5c54cf30353749fa395782",
-    "v2/src/version.ts": "015faa27b7cb8b53cbd9951fbb0b9a6e6841f63c6fa3e102aca7d6b2feef9754",
+    "v2/src/version.ts": "9183cc5f0cb35884eab29b63c95fa52f801275c61db89a291d49e78efd31fb2e",
     "v2/tsconfig.json": "0d10d9290722ed1ba31b1688f114931fee7dd502213bfcd6855eef494377d85b"
   }
 }

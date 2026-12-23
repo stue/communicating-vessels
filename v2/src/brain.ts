@@ -1427,8 +1427,10 @@ function buildPayload(input: RecordInput, reg: CompileRecord | undefined): Outco
   // its cache reads at the cache-read price, read the way the WIRE's
   // normalizer counted tokens_in: Anthropic's input excludes the reads, Google
   // and the OpenAI-compatible wire (OpenRouter included, whatever the model's
-  // vendor) include them. Cache writes are not priced (R3). Rows written
-  // before alpha.129 are list × tokens — split a series by library_version.
+  // vendor) include them. Since alpha.144 a cache write on a direct Anthropic
+  // wire is priced too, at the five-minute write price (was: not priced, R3).
+  // Rows written before alpha.129 are list × tokens — split a series by
+  // library_version; brain migration 127 adds the writes to older rows.
   // NULL when the model has no price or both token counts are zero.
   const costModel = actual;
   const route = input.route ?? reg?.route ?? 'direct';
@@ -1677,8 +1679,16 @@ const CACHE_READS_INCLUDED_IN_INPUT: ReadonlySet<string> = new Set([
  *   `cacheInputPer1m`, else `profile.costInputPer1m × lowering.cache.discount`.
  *   No known cache-read price, or a provider whose meaning is unknown → the
  *   reads are not split out (the pre-alpha.129 arithmetic for that row).
- * - **Cache writes** (`cacheCreated`) are NOT priced (R3: the row does not say
- *   which TTL was written); on Anthropic they only move the step (R-A).
+ * - **Cache writes** (`cacheCreated`), alpha.144: on a direct Anthropic wire
+ *   `created × write / 1M` is added, and they move the step (R-A). write = the
+ *   applying tier's `costCacheWritePer1m.fiveMinute`, else the brain row's
+ *   `cacheCreationPer1m`, else the profile's `costCacheWritePer1m.fiveMinute`;
+ *   none of the three → the write stays unpriced. The five-minute price because
+ *   Anthropic gives a marker that names no lifetime five minutes, and every
+ *   marker the library writes names none; the row does not record a lifetime,
+ *   so a caller's own one-hour marker is under-priced by the difference between
+ *   the two prices. No other wire prices a write, 'openrouter' included.
+ *   (was: never priced, alpha.129 R3, until alpha.144.)
  *
  * Undefined when the model has no price, or both token counts are zero.
  */
@@ -1713,6 +1723,10 @@ export function computeCostUsd(
     tier?.cacheReadPer1m ??
     brainRow?.cacheInputPer1m ??
     (profile && discount !== undefined && discount > 0 ? profile.costInputPer1m * discount : undefined);
+  const cacheWrite =
+    provider === 'anthropic'
+      ? (tier?.costCacheWritePer1m?.fiveMinute ?? brainRow?.cacheCreationPer1m ?? profile?.costCacheWritePer1m?.fiveMinute)
+      : undefined;
   const price = { inPer1m: base.costInputPer1m, outPer1m: base.costOutputPer1m, cacheRead };
 
   let billableInput = tokens.in;
@@ -1724,6 +1738,7 @@ export function computeCostUsd(
   const usd =
     (billableInput / 1_000_000) * price.inPer1m +
     (cachedPriced / 1_000_000) * (price.cacheRead ?? 0) +
+    (created / 1_000_000) * (cacheWrite ?? 0) +
     (tokens.out / 1_000_000) * price.outPer1m;
   return Math.round(usd * 1_000_000) / 1_000_000;
 }

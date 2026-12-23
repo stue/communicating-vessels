@@ -157,13 +157,16 @@ interface EstimateArgs {
 }
 
 /**
- * First-order cost estimation. Mirrors `brain.ts > computeCostUsd` semantics
- * (numeric(10,6) rounding) but applies the cache discount inline because
- * the counterfactual is asking "what if THIS model had run on the SAME
- * cached-input tokens?" — the served cost telemetry on `brain.ts` doesn't
- * discount cache reads (kept raw for the watcher), but for a hypothetical
- * model the cache discount is the load-bearing differentiator (a model
- * with discount=0.1 looks 10× cheaper at high cache hit ratios).
+ * First-order cost estimation, rounded like `brain.ts > computeCostUsd`
+ * (numeric(10,6)): "what if THIS model had run on the SAME cached-input
+ * tokens?". The cache discount is applied inline (a model with discount=0.1
+ * looks 10× cheaper at high cache hit ratios).
+ *
+ * It does not mirror `computeCostUsd` in full. The served cost prices the
+ * request's tier, reads by the wire's meaning of the input count (alpha.129)
+ * and, on a direct Anthropic wire, cache writes (alpha.144). This estimate
+ * takes no written tokens and prices none, for any model, so against a served
+ * call that wrote to the cache the saving includes that write's cost.
  */
 function estimateCostUsd(args: EstimateArgs): number | undefined {
   const { profile, tokensIn, tokensOut, cacheReadInputTokens } = args;
