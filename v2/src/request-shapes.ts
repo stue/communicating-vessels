@@ -31,6 +31,11 @@
  * forced tool_choice (not in its `rejects`), and the thinking-block verdicts
  * live in one data table (THINKING_BLOCK_MATRIX) with Haiku 5.5 as producer
  * and as reader.
+ *
+ * alpha.145 — Claude Opus 5.6 and Claude Sonnet 5.6 (pages read 2026-12-25)
+ * join on every half: their rejected thinking types, the prefix control, and
+ * the thinking-block verdicts, which are now built from the page's own table
+ * (THINKING_SWITCH_TABLE).
  */
 
 import type { BestPracticeAdvisory, InputTransformation, Message, MutationApplied, ProviderOverrides } from './ir.js';
@@ -116,6 +121,21 @@ export const THINKING_TYPES_REJECTED: Readonly<Record<string, { types: readonly 
     types: Object.freeze(['disabled', 'enabled', 'between_tools']),
     vendor:
       'Claude Fable 5.1: `"disabled"`, `"enabled"` with `budget_tokens` and `"between_tools"` each → 400 error (thinking page, per-model table, row "Claude Fable 5.1"); "Thinking can\'t be turned off on these models."',
+  }),
+  // alpha.145 (R3) — rows "Opus 5.6" and "Sonnet 5.6" of the table "Thinking types by model" on
+  // https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration (read 2026-12-25):
+  // `"disabled"` → 400 error, `"enabled"` → 400 error; and the sentence under it: "Only Claude Sonnet 5.5 accepts
+  // `"between_tools"`, which turns off up-front thinking at `high` or lower. Every other model returns a 400 error
+  // for it."
+  'claude-opus-5-6': Object.freeze({
+    types: Object.freeze(['disabled', 'enabled', 'between_tools']),
+    vendor:
+      'Claude Opus 5.6: `"disabled"` → 400 error, `"enabled"` → 400 error; "Only Claude Sonnet 5.5 accepts `"between_tools"` … Every other model returns a 400 error for it." (thinking configuration page, "Thinking types by model"); "Adaptive thinking is always on, and you control its depth with effort." (Opus 5.6 overview)',
+  }),
+  'claude-sonnet-5-6': Object.freeze({
+    types: Object.freeze(['disabled', 'enabled', 'between_tools']),
+    vendor:
+      'Claude Sonnet 5.6: `"disabled"` → 400 error, `"enabled"` → 400 error (thinking configuration page, "Thinking types by model"); "The setting that turns thinking off on Claude Sonnet 5.5, `thinking: {"type": "between_tools"}`, returns a 400 error." (What\'s new in Claude Sonnet 5.6)',
   }),
   // alpha.134 (R1) — row "Claude Sonnet 5.5" of the same table (read 2026-11-15T06:45:59Z):
   // `"enabled"` → 400 error, `"disabled"` → 400 error; `"between_tools"` → "Up-front thinking off at
@@ -342,68 +362,111 @@ const HAIKU_55_GUIDE = 'https://platform.claude.com/docs/en/models/haiku-5-5/mig
 export const FABLE_52_GUIDE = 'https://platform.claude.com/docs/en/models/fable-5-2/migration-guide';
 /** alpha.132 — the preserved-thinking page (read 2026-11-11T23:32Z), source of the Fable 5.2 rows and the block-binding control. */
 export const PRESERVED_THINKING_PAGE = 'https://platform.claude.com/docs/en/build-with-claude/preserved-thinking';
-// alpha.132 — the page's table "Which model switches keep the reasoning on the
-// Claude API" (PRESERVED_THINKING_PAGE, read 2026-11-11T23:32Z): the column
-// "To Claude Fable 5.2 or Claude Mythos 5.2" is ✅ on all seven rows (Haiku 5.5,
-// Sonnet 5.5, Opus 5, Opus 5.5, Fable 5 / Mythos 5, Fable 5.1 / Mythos 5.1,
-// Fable 5.2 / Mythos 5.2); the row "Claude Fable 5.2 or Claude Mythos 5.2" is ✅
-// only in that column.
-const FABLE_52_READS =
-  'Which model switches keep the reasoning on the Claude API — column "To Claude Fable 5.2 or Claude Mythos 5.2": ✅ from Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5, Claude Opus 5.5, Claude Fable 5 or Claude Mythos 5, Claude Fable 5.1 or Claude Mythos 5.1 (preserved-thinking page)';
+/** alpha.145 — the Opus 5.6 and Sonnet 5.6 migration guides (read 2026-12-25). */
+const OPUS_56_GUIDE = 'https://platform.claude.com/docs/en/models/opus-5-6/migration-guide';
+const SONNET_56_GUIDE = 'https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide';
+
+/**
+ * alpha.145 (R5) — the page's table "Which model switches keep the reasoning",
+ * row by row and column by column, as the page prints it:
+ * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#which-model-switches-keep-reasoning,
+ * read 2026-12-25. `1` is the page's checkmark ("the model you move to reads
+ * the blocks"), `0` its dash ("it can't"). A heading that names two models
+ * ("Fable 5.2, Mythos 5.2") holds for each of them.
+ *
+ * `onlyThese`: no model outside the table reads this producer either, so any
+ * other target strips. The same page, "Earlier models": Opus 4.8, Sonnet 5,
+ * Haiku 4.5 and earlier read only each other, Opus 5 itself and those, Fable 5
+ * and Mythos 5 each other, Mythos Preview, Opus 5 and those. The three rows
+ * without it (Fable 5.1, Fable 5, Opus 5) are not gated toward an earlier
+ * model, as before alpha.145: their blocks pass as given and the API drops what
+ * the target cannot read.
+ */
+const THINKING_SWITCH_COLUMNS: ReadonlyArray<{ to: string; ids: readonly string[] }> = [
+  { to: 'Fable 5.2, Mythos 5.2', ids: ['claude-fable-5-2', 'claude-mythos-5-2'] },
+  { to: 'Fable 5.1, Mythos 5.1', ids: ['claude-fable-5-1', 'claude-mythos-5-1'] },
+  { to: 'Opus 5.6', ids: ['claude-opus-5-6'] },
+  { to: 'Opus 5.5', ids: ['claude-opus-5-5'] },
+  { to: 'Sonnet 5.6', ids: ['claude-sonnet-5-6'] },
+  { to: 'Sonnet 5.5', ids: ['claude-sonnet-5-5'] },
+  { to: 'Haiku 5.5', ids: ['claude-haiku-5-5'] },
+];
+const THINKING_SWITCH_TABLE: ReadonlyArray<{ from: string; ids: readonly string[]; cells: readonly (0 | 1)[]; onlyThese?: true }> = [
+  // To:                                                                        F5.2 F5.1 O5.6 O5.5 S5.6 S5.5 H5.5
+  { from: 'Fable 5.2, Mythos 5.2', ids: ['claude-fable-5-2', 'claude-mythos-5-2'], cells: [1, 0, 1, 0, 0, 0, 0], onlyThese: true },
+  { from: 'Fable 5.1, Mythos 5.1', ids: ['claude-fable-5-1', 'claude-mythos-5-1'], cells: [1, 1, 0, 0, 0, 0, 0] },
+  { from: 'Fable 5, Mythos 5', ids: ['claude-fable-5', 'claude-mythos-5'], cells: [1, 1, 0, 0, 0, 0, 0] },
+  { from: 'Opus 5.6', ids: ['claude-opus-5-6'], cells: [0, 0, 1, 0, 0, 0, 0], onlyThese: true },
+  { from: 'Opus 5.5', ids: ['claude-opus-5-5'], cells: [1, 1, 1, 1, 1, 0, 0], onlyThese: true },
+  { from: 'Opus 5', ids: ['claude-opus-5'], cells: [1, 1, 1, 1, 1, 0, 0] },
+  { from: 'Sonnet 5.6', ids: ['claude-sonnet-5-6'], cells: [0, 0, 1, 0, 1, 0, 0], onlyThese: true },
+  { from: 'Sonnet 5.5', ids: ['claude-sonnet-5-5'], cells: [1, 0, 1, 1, 1, 1, 0], onlyThese: true },
+  { from: 'Haiku 5.5', ids: ['claude-haiku-5-5'], cells: [1, 0, 1, 1, 1, 1, 1], onlyThese: true },
+];
+
+/**
+ * The table as matrix rows. A producer with `onlyThese` gets its readers and
+ * one closing `reader: '*'` row; the others get every cell, a dash included. A
+ * model reading its own blocks is not a switch and has no row
+ * (`fallsOverWithoutThinking` answers it first).
+ */
+function thinkingSwitchRows(): ThinkingBlockRule[] {
+  const rows: ThinkingBlockRule[] = [];
+  for (const { from, ids, cells, onlyThese } of THINKING_SWITCH_TABLE) {
+    const readers = THINKING_SWITCH_COLUMNS.filter((_, i) => cells[i] === 1).map((c) => c.to).join('; ');
+    for (const producer of ids) {
+      THINKING_SWITCH_COLUMNS.forEach(({ to, ids: targets }, i) => {
+        const reads = cells[i] === 1;
+        if (onlyThese && !reads) return;
+        for (const reader of targets) {
+          if (reader === producer) continue;
+          rows.push({
+            producer,
+            reader,
+            reads,
+            source: `From ${from} to ${to}: ${reads ? 'a checkmark, the model you move to reads the blocks' : "a dash, the model you move to can't read the blocks"} (preserved-thinking page, table of model switches, read 2026-12-25)`,
+          });
+        }
+      });
+      if (onlyThese) {
+        rows.push({
+          producer,
+          reader: '*',
+          reads: false,
+          source: `From ${from}: checkmarks only to ${readers} (preserved-thinking page, table of model switches, read 2026-12-25)`,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
 const FABLE_52_READS_EARLIER =
   'Claude Sonnet 5 and earlier Opus, Sonnet, and Haiku models are the earlier models in this section. A conversation that moves from one of them to … any Claude Fable or Claude Mythos model keeps its reasoning. (preserved-thinking page, "Earlier models")';
-const FABLE_52_READ_BY =
-  'Row "Claude Fable 5.2 or Claude Mythos 5.2": ✅ only under "To Claude Fable 5.2 or Claude Mythos 5.2"; — under Fable 5.1 / Mythos 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5 (preserved-thinking page). "Claude Fable 5.1 can\'t read Claude Fable 5.2\'s thinking blocks" (Fable 5.2 migration guide, breaking change 2).';
 const HAIKU_55_READS =
   'Claude Haiku 5.5 reads thinking blocks from Claude Sonnet 5, Claude Opus 4.8, Claude Haiku 4.5, and earlier models';
 const HAIKU_55_DOES_NOT_READ =
   "It doesn't read blocks from Claude Opus 5, Claude Opus 5.5, Claude Sonnet 5.5, or any Claude Fable or Claude Mythos model; the API drops those without an error.";
-const HAIKU_55_READ_BY =
-  "On the Claude API and Claude Models on Google Cloud (Google managed), Claude Opus 5.5 and Claude Sonnet 5.5 read Claude Haiku 5.5's blocks.";
 
 /**
- * The thinking-block matrix, as data. alpha.121 rows from the Opus 5.5 /
- * Sonnet 5.5 migration guides (read 2026-10-06); alpha.125 rows from the Haiku
- * 5.5 migration guide, *Configure thinking*, last paragraph (read 2026-10-25,
- * HAIKU_55_GUIDE) — the same matrix is on
- * https://platform.claude.com/docs/en/build-with-claude/thinking ("Switching
- * models mid-conversation"). The API drops an unreadable block silently (HTTP
+ * The thinking-block matrix, as data. alpha.145: every pair the page's table
+ * names comes from {@link THINKING_SWITCH_TABLE}; the rows after it hold what
+ * the table does not name. The API drops an unreadable block silently (HTTP
  * 200); kgauto strips it on that leg and SAYS so — it says what the wire hides.
+ * (was: hand-written rows from the Opus 5.5 / Sonnet 5.5 guides of 2026-10-06,
+ * the Haiku 5.5 guide of 2026-10-25 and the Fable 5.2 column of the page as
+ * read 2026-11-11, until alpha.145.)
  */
 export const THINKING_BLOCK_MATRIX: readonly ThinkingBlockRule[] = Object.freeze([
-  // ── alpha.132: Claude Fable 5.2 as the READER — FIRST, so no producer-side
-  // `reader: '*'` row below (opus-5-5, sonnet-5-5, haiku-5-5) shadows a pair the
-  // page keeps (R2: the first matching row decides). ──
-  { producer: 'claude-haiku-5-5', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-sonnet-5-5', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-opus-5', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-opus-5-5', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-fable-5', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-fable-5-1', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS },
-  { producer: 'claude-mythos-*', reader: 'claude-fable-5-2', reads: true, source: `${FABLE_52_READS}; and "they read each other's thinking blocks" (thinking page, Fable 5.2 and Mythos 5.2) — Mythos is not profiled` },
+  ...thinkingSwitchRows(),
+  // ── Producers the table does not name: the earlier models ──
   { producer: 'claude-*', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS_EARLIER },
-  // ── alpha.132: Claude Fable 5.2 as the PRODUCER — read by itself and Mythos 5.2 only ──
-  { producer: 'claude-fable-5-2', reader: 'claude-mythos-5-2', reads: true, source: `${FABLE_52_READ_BY} (Mythos 5.2 is not profiled)` },
-  { producer: 'claude-fable-5-2', reader: '*', reads: false, source: FABLE_52_READ_BY },
-  // ── alpha.121: producer-side rows ──
-  { producer: 'claude-opus-5-5', reader: 'claude-fable-5-1', reads: true, source: 'On the Claude API, Claude Fable 5.1 and Claude Mythos 5.1 read Claude Opus 5.5 thinking blocks; no other model does. (Opus 5.5 guide; Mythos 5.1 is not profiled)' },
-  { producer: 'claude-opus-5-5', reader: '*', reads: false, source: 'no other model does (Opus 5.5 guide)' },
-  { producer: 'claude-sonnet-5-5', reader: 'claude-opus-5-5', reads: true, source: 'Claude Opus 5.5 reads thinking blocks from … on the Claude API and Google Cloud, from Claude Sonnet 5.5 (Opus 5.5 guide)' },
-  { producer: 'claude-sonnet-5-5', reader: '*', reads: false, source: 'no other reader of Sonnet 5.5 blocks is documented (Sonnet 5.5 guide)' },
-  // ── alpha.125: Claude Haiku 5.5 as the PRODUCER ──
-  { producer: 'claude-haiku-5-5', reader: 'claude-opus-5-5', reads: true, source: HAIKU_55_READ_BY },
-  { producer: 'claude-haiku-5-5', reader: 'claude-sonnet-5-5', reads: true, source: HAIKU_55_READ_BY },
-  { producer: 'claude-haiku-5-5', reader: '*', reads: false, source: `${HAIKU_55_READ_BY} (thinking page: "and no other model does")` },
-  // ── alpha.125: Claude Haiku 5.5 as the READER ──
   { producer: 'claude-sonnet-5', reader: 'claude-haiku-5-5', reads: true, source: HAIKU_55_READS },
   { producer: 'claude-opus-4-8', reader: 'claude-haiku-5-5', reads: true, source: HAIKU_55_READS },
   { producer: 'claude-haiku-4-5', reader: 'claude-haiku-5-5', reads: true, source: HAIKU_55_READS },
-  { producer: 'claude-opus-5', reader: 'claude-haiku-5-5', reads: false, source: HAIKU_55_DOES_NOT_READ },
+  // ── Fable and Mythos ids the table does not name ──
   { producer: 'claude-fable-*', reader: 'claude-haiku-5-5', reads: false, source: HAIKU_55_DOES_NOT_READ },
   { producer: 'claude-mythos-*', reader: 'claude-haiku-5-5', reads: false, source: HAIKU_55_DOES_NOT_READ },
-  // (claude-opus-5-5 / claude-sonnet-5-5 → claude-haiku-5-5 are decided by
-  // their producer-side `*` rows above: strip — the same verdict as
-  // HAIKU_55_DOES_NOT_READ.)
 ].map((r) => Object.freeze(r)));
 
 function idMatches(pattern: string, id: string): boolean {
@@ -423,7 +486,8 @@ export function thinkingBlockRule(from: string, to: string): ThinkingBlockRule |
  */
 export const THINKING_BLOCK_READERS: Readonly<Record<string, readonly string[]>> = Object.freeze(
   THINKING_BLOCK_MATRIX.reduce<Record<string, string[]>>((acc, r) => {
-    if (r.reads && !r.producer.endsWith('*') && !r.reader.endsWith('*')) (acc[r.producer] ??= []).push(r.reader);
+    // Mythos has no profile, so a chain cannot name it.
+    if (r.reads && !r.producer.endsWith('*') && !r.reader.endsWith('*') && !r.reader.startsWith('claude-mythos-')) (acc[r.producer] ??= []).push(r.reader);
     return acc;
   }, {}),
 );
@@ -438,6 +502,8 @@ export function fallsOverWithoutThinking(from: string, to: string): boolean {
 /** alpha.125 — the migration guide an advisory about `model` points at (Opus 5.5's by default, as in alpha.121). */
 export function migrationGuideUrl(model: string): string {
   if (model === 'claude-fable-5-2') return FABLE_52_GUIDE;
+  if (model === 'claude-opus-5-6') return OPUS_56_GUIDE;
+  if (model === 'claude-sonnet-5-6') return SONNET_56_GUIDE;
   // alpha.132 (closure item 2) — Fable 5.1's forced-tool-choice 400 was read on the thinking page, not a migration guide.
   if (model === 'claude-fable-5-1') return 'https://platform.claude.com/docs/en/build-with-claude/thinking#response-prefill-and-forced-tool-use';
   if (model === 'claude-haiku-5-5') return HAIKU_55_GUIDE;
@@ -471,6 +537,8 @@ export function stripThinkingBlocks(messages: Message[] | undefined): { messages
   return { messages: stripped > 0 ? out : messages, stripped };
 }
 
+const is56 = (id: string): boolean => id === 'claude-opus-5-6' || id === 'claude-sonnet-5-6';
+
 /** The `thinking-blocks-dropped-on-fallover` advisory. */
 export function thinkingDroppedAdvisory(from: string, to: string, stripped: number, handle?: string): BestPracticeAdvisory {
   const code = 'thinking-blocks-dropped-on-fallover';
@@ -491,8 +559,11 @@ export function thinkingDroppedAdvisory(from: string, to: string, stripped: numb
       ? `If the reasoning matters on fallover, put a model that reads ${from}'s thinking ahead of ${to} in the chain; otherwise nothing to do — the answer was served.`
       : `If the reasoning matters on fallover, put a model that reads ${from}'s thinking (${readers.join(', ') || 'none documented'}) behind it in the chain; otherwise nothing to do — the answer was served.`,
     // alpha.132 — a leg with Fable 5.2 on either side points at its migration guide.
+    // alpha.145 — a leg with a 5.6 model on either side points at the page that holds the table.
     docsUrl:
-      from === 'claude-fable-5-2' || to === 'claude-fable-5-2'
+      is56(from) || is56(to)
+        ? PRESERVED_THINKING_PAGE
+        : from === 'claude-fable-5-2' || to === 'claude-fable-5-2'
         ? FABLE_52_GUIDE
         : from === 'claude-haiku-5-5' || to === 'claude-haiku-5-5'
           ? HAIKU_55_GUIDE
@@ -536,13 +607,20 @@ export const BLOCK_BINDING_FIELD_PATH = 'thinking.block_binding.prefix_mismatch_
  * check accepts it with `"adaptive"`, and none of them accepts `"enabled"`."
  * On Sonnet 5.5 and Haiku 5.5 "`block_binding` works only with `thinking:
  * {"type": "adaptive"}`" — kgauto sends `adaptive`, which the thinking page's
- * per-model table lists as the behaviour of "No `thinking` field" on all seven.
+ * per-model table lists as the behaviour of "No `thinking` field" on all nine.
+ *
+ * alpha.145 (R4) — claude-opus-5-6 and claude-sonnet-5-6, read 2026-12-25: both
+ * in the page's `supportedModels`, and both "400 error" in the table "What each
+ * model does when the prefix check fails" on
+ * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks#outcomes.
  */
 export const BLOCK_BINDING_MODELS: Readonly<Record<string, string>> = Object.freeze({
   'claude-fable-5-2': 'supportedModels; "When `prefix_mismatch_behavior` is unset" table: Enforced (400 error) on every account',
   'claude-mythos-5-2': 'supportedModels; Enforced (400 error) on every account',
   'claude-fable-5-1': 'supportedModels; Enforced on accounts created on or after 2026-08-31, varies before',
   'claude-mythos-5-1': 'supportedModels; Enforced (400 error) on every account',
+  'claude-opus-5-6': 'supportedModels; "What each model does when the prefix check fails": 400 error (read 2026-12-25)',
+  'claude-sonnet-5-6': 'supportedModels; "What each model does when the prefix check fails": 400 error (read 2026-12-25)',
   'claude-opus-5-5': 'supportedModels; Enforced on accounts created on or after 2026-08-31, varies before',
   'claude-sonnet-5-5': 'supportedModels; Enforced on accounts created on or after 2026-08-31, varies before; block_binding only with thinking adaptive',
   'claude-haiku-5-5': 'supportedModels; Enforced on accounts created on or after 2026-08-31, varies before; block_binding only with thinking adaptive',

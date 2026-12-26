@@ -40,11 +40,12 @@
  * pollute compile_outcomes.
  */
 
-import type { ApiKeys, PromptIR } from './ir.js';
+import type { ApiKeys, NormalizedTokens, PromptIR } from './ir.js';
 import { compile } from './compile.js';
 import { execute } from './execute.js';
 import { tryGetProfile, inferProviderFromId } from './profiles.js';
 import { _internal, servedModelDiffers } from './call.js';
+import { computeCostUsd } from './brain.js';
 import { resolveOutputMode } from './dialect.js';
 import { countTokens } from './tokenizer.js';
 import { countedFacts, countedFactsNotes, type CaseFacts } from './golden-facts.js';
@@ -365,6 +366,11 @@ export interface GoldenEvalOptions {
   judgeModel?: string;
   /** Max golden cases to load (newest first). Default 50. */
   limit?: number;
+  /**
+   * filing 2026-12-23 R6 — read only the cases captured at or after this timestamp (ISO 8601): the
+   * application changed the call, and a case captured before measures the call as it was. Default: all.
+   */
+  capturedSince?: string;
   /** The bar: the share of judged cases the candidate must be not worse on (wins + ties). Default 0.8. */
   winOrTieThreshold?: number;
   /** Latency hard floor: candidate p50 ≤ ratio × incumbent p50. Default 3. */
@@ -468,6 +474,13 @@ export interface GoldenEvalRunResult {
   latencyRatio: number | null;
   costIncumbentUsd: number | null;
   costCandidateUsd: number | null;
+  /**
+   * filing 2026-12-23 R1 — what the run's judge calls cost: every answered call of both orders, priced by
+   * `computeCostUsd` on the call's own token counts, an unparseable answer and an excluded case's other
+   * order included. A call the provider refused or that never returned reports no tokens and adds nothing.
+   * 0 when no judge call was made.
+   */
+  costJudgeUsd: number;
   advisoryOutcomeId?: number;
   /**
    * filing 2026-12-04 R4 — the bar this run was judged against (share of judged
@@ -1209,6 +1222,7 @@ export async function runGoldenEval(
     `kgauto_golden_irs?app_id=eq.${encodeURIComponent(opts.appId)}` +
       `&intent_archetype=eq.${encodeURIComponent(opts.archetype)}` +
       `&active=is.true&select=id,app_id,intent_archetype,ir,incumbent_model,outcome_handle` +
+      (opts.capturedSince ? `&captured_at=gte.${encodeURIComponent(opts.capturedSince)}` : '') +
       `&order=captured_at.desc&limit=${limit}`,
   );
   const setRes = await fetchFn(setUrl, { headers: restHeaders });
@@ -1222,11 +1236,13 @@ export async function runGoldenEval(
   const goldenRows = (await setRes.json()) as GoldenIrRow[];
   if (goldenRows.length === 0) {
     throw new Error(
-      `golden-eval: no active golden IRs for (${opts.appId}, ${opts.archetype}) — ` +
+      `golden-eval: no active golden IRs for (${opts.appId}, ${opts.archetype})` +
+        `${opts.capturedSince ? ` captured at or after ${opts.capturedSince}` : ''} — ` +
         `seed via KGAUTO_GOLDEN_CAPTURE or scripts/seed-golden-set.mjs first.`,
     );
   }
   progress(`Loaded ${goldenRows.length} golden case(s).`);
+  if (opts.capturedSince) notes.push(`captured-since: ${opts.capturedSince}`);
 
   // 2) Resolve the incumbent (most frequent captured incumbent by default).
   // On the strategy axis `strategyModel` plays the same role: the one model
@@ -1431,13 +1447,15 @@ export async function runGoldenEval(
   // the Tuesday fire excluded 21 of 29 cases as "judge failed" and the run
   // notes could not say whether that was a 429, a 400, a timeout or an
   // unparseable answer (s75 normalization trap, in the evaluator).
+  // filing 2026-12-23 R1 — every path on which the provider answered returns the call's token counts, the
+  // unparseable answer included (it is billed like any other). (was: dropped here, until 2026-12-23.)
   const judgeOnce = async (
     renderedInput: string,
     outputA: string,
     outputB: string,
   ): Promise<
-    | { ok: true; winner: PairwiseWinner; rationale?: string }
-    | { ok: false; reason: string }
+    | { ok: true; winner: PairwiseWinner; rationale?: string; tokens: NormalizedTokens }
+    | { ok: false; reason: string; tokens?: NormalizedTokens }
   > => {
     const judgeIr: PromptIR = {
       appId: opts.appId,
@@ -1491,12 +1509,26 @@ export async function runGoldenEval(
         return {
           ok: false,
           reason: `judge answer unparseable (finish=${exec.response.finishReason ?? '?'}, ${exec.response.tokens?.output ?? '?'} out tokens): ${JSON.stringify(exec.response.text.slice(0, 80))}`,
+          tokens: exec.response.tokens,
         };
       }
-      return { ok: true, ...parsed };
+      return { ok: true, ...parsed, tokens: exec.response.tokens };
     } catch (err) {
       return { ok: false, reason: `judge threw: ${String((err as Error)?.message ?? err).slice(0, 120)}` };
     }
+  };
+
+  let costJudgeUsd = 0;
+  const addJudgeCost = (tokens: NormalizedTokens | undefined): void => {
+    if (!tokens) return;
+    const usd = computeCostUsd(judgeModel, judgeProfile.provider, {
+      in: tokens.input,
+      out: tokens.output,
+      cached: tokens.cached,
+      cacheCreated: tokens.cacheCreated,
+    });
+    // Each call is rounded to six decimals; the sum is kept there too, free of float residue.
+    costJudgeUsd = Math.round((costJudgeUsd + (usd ?? 0)) * 1_000_000) / 1_000_000;
   };
 
   const cases: GoldenEvalCase[] = [];
@@ -1587,6 +1619,7 @@ export async function runGoldenEval(
         latencyRatio: null,
         costIncumbentUsd: null,
         costCandidateUsd: null,
+        costJudgeUsd,
         winOrTieThreshold: threshold,
         exclusions: countExclusions(cases),
         cases,
@@ -1746,6 +1779,9 @@ export async function runGoldenEval(
       judgeOnce(judgeInput.text, inc.text, cand.text),
       judgeOnce(judgeInput.text, cand.text, inc.text),
     ]);
+    // Both orders, before the case can be excluded for one of them.
+    addJudgeCost(order1.tokens);
+    addJudgeCost(order2.tokens);
     if (!order1.ok || !order2.ok) {
       const why = [order1.ok ? null : `order1: ${order1.reason}`, order2.ok ? null : `order2: ${order2.reason}`]
         .filter(Boolean)
@@ -1915,6 +1951,9 @@ export async function runGoldenEval(
     verdict = 'below-bar';
   }
 
+  // filing 2026-12-23 R1 — on every run's notes, so the figure is on record on a brain without migration 128.
+  notes.push(`judge-cost-usd: ${costJudgeUsd.toFixed(6)}`);
+
   const result: GoldenEvalRunResult = {
     verdict,
     axis,
@@ -1934,6 +1973,7 @@ export async function runGoldenEval(
     latencyRatio,
     costIncumbentUsd,
     costCandidateUsd,
+    costJudgeUsd,
     winOrTieThreshold: threshold,
     exclusions: countExclusions(cases),
     composition,
@@ -1994,31 +2034,30 @@ export async function runGoldenEval(
       },
       body: JSON.stringify({ ...body, notes: notes.join(' | ') || null }),
     });
-  let runRes = await postRunRow({ ...runRowBody, ...compositionColumns });
-  if (!runRes.ok) {
+  // A brain without a column rejects it by name, one column a request: the row is posted again without the
+  // group the refusal names, once a group, so a paid run's record is never lost to a column the brain does
+  // not have yet. alpha.139 (B1): the five composition columns (migration 114); filing 2026-12-23 (R1):
+  // cost_judge_usd (migration 128).
+  let runBody: Record<string, unknown> = { ...runRowBody, ...compositionColumns, cost_judge_usd: costJudgeUsd };
+  let runRes = await postRunRow(runBody);
+  while (!runRes.ok) {
     const failText = await runRes.text().catch(() => '<no body>');
-    // alpha.139 (B1) — a brain without migration 114 rejects the five columns by
-    // name. The run row is still written, without them, and says so: the run's
-    // record is never lost to a column the brain does not have yet.
-    if (
-      runRes.status === 400 &&
-      /n_named_test|n_distinct_prompts|organic_(wins|ties|losses)/.test(failText)
-    ) {
+    const names = (re: RegExp): boolean => runRes.status === 400 && re.test(failText);
+    if ('n_named_test' in runBody && names(/n_named_test|n_distinct_prompts|organic_(wins|ties|losses)/)) {
       notes.push(
         'composition columns absent on the brain (migration 114 not applied): the run row was written without n_named_test, n_distinct_prompts, organic_wins/ties/losses',
       );
       result.compositionWrite = 'columns-absent';
-      runRes = await postRunRow(runRowBody);
-      if (!runRes.ok) {
-        throw new Error(
-          `golden-eval: run-row write failed (${runRes.status}): ${await runRes
-            .text()
-            .catch(() => '<no body>')}`,
-        );
-      }
+      runBody = Object.fromEntries(Object.entries(runBody).filter(([k]) => !(k in compositionColumns)));
+    } else if ('cost_judge_usd' in runBody && names(/cost_judge_usd/)) {
+      notes.push(
+        'the brain refused cost_judge_usd (migration 128 not applied?): the run row was written without it; judge-cost-usd above holds the figure',
+      );
+      runBody = Object.fromEntries(Object.entries(runBody).filter(([k]) => k !== 'cost_judge_usd'));
     } else {
       throw new Error(`golden-eval: run-row write failed (${runRes.status}): ${failText}`);
     }
+    runRes = await postRunRow(runBody);
   }
   const runRows = (await runRes.json()) as Array<Record<string, unknown> & { id: number }>;
   result.runId = runRows[0]?.id;

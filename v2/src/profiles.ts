@@ -1431,6 +1431,94 @@ const PROFILES_RAW: ModelProfile[] = [
     },
   },
   {
+    // ── Claude Opus 5.6 — onboarded alpha.145 (2026-12-25), registry-only ──
+    // PROVENANCE — read 2026-12-25 on Anthropic's own pages, each named beside the field it gives:
+    //   https://platform.claude.com/docs/en/models/opus-5-6/overview (OV)
+    //   https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6 (WN)
+    //   https://platform.claude.com/docs/en/models/opus-5-6/migration-guide (MG)
+    //   https://platform.claude.com/docs/en/about-claude/pricing (PR)
+    //   https://platform.claude.com/docs/en/build-with-claude/effort (EF)
+    //   https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (PT)
+    // TAKEN FROM claude-opus-5-5 as judgment, not read off a page: maxTools, parallelToolCalls,
+    //   structuredOutput, systemPromptMode, streaming, cliffs (none), lowering.system, lowering.cache.strategy,
+    //   lowering.cache.ttlSeconds, lowering.tools, recovery, strengths, weaknesses, and archetypePerf (less one).
+    //   probedLimits: none, no probe has touched this model.
+    // versionAdded deliberately UNSET, the claude-fable-5-2 convention (an unstamped profile never outranks a
+    // stamped one in the archetype-less family head); registered at 2.0.0-alpha.145. (No closing brace may sit
+    // between `id` and `provider` in this block: scripts/check-model-releases.mjs.)
+    id: 'claude-opus-5-6', // OV "Model IDs", row "Claude API", 2026-12-25
+    verifiedAgainstDocs: '2026-12-25',
+    provider: 'anthropic',
+    // 'preview', not 'current': `buildCostOrderedChain` (fallback.ts) admits every `current` profile above the
+    // archetype floor, and `current` is what the family resolver reads. 'preview' keeps the row out of every
+    // chain, cost mode and family head; an explicit `ir.models` entry reaches it (see claude-fable-5-2).
+    status: 'preview',
+    // alpha.145 — read 2026-12-25 on this model's page (OV "Availability": Status "Active (latest)", Retirement "Not sooner than
+    // December 21, 2027"); https://platform.claude.com/docs/en/about-claude/model-deprecations, same day, lists
+    // `claude-opus-5-6` as Current state Active with the same floor.
+    providerLifecycle: { status: 'active', readOn: '2026-12-25', url: 'https://platform.claude.com/docs/en/models/opus-5-6/overview', retirementFloor: '2027-12-21' },
+    // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/models/opus-5-6/overview — "Input → output: Text and images → text".
+    inputModalities: ['text', 'image'],
+    maxContextTokens: 1_000_000, // OV "Capabilities", 2026-12-25: "Context window 1M tokens"
+    maxOutputTokens: 128_000, // OV "Capabilities", 2026-12-25: "Max output 128K tokens"
+    maxTools: 64,
+    parallelToolCalls: true,
+    structuredOutput: 'grammar',
+    systemPromptMode: 'inline',
+    streaming: true,
+    cliffs: [],
+    // alpha.145 — prices read 2026-12-25 on https://platform.claude.com/docs/en/about-claude/pricing
+    //   ("Model pricing" row "Claude Opus 5.6": $4 / 5m writes $5 / 1h writes $8 / cache hits $0.20 / $20 per MTok;
+    //   "Batch processing" row "Claude Opus 5.6": $2 / $10 per MTok).
+    costInputPer1m: 4.0,
+    costOutputPer1m: 20.0,
+    costCacheWritePer1m: { fiveMinute: 5, oneHour: 8 },
+    costBatchPer1m: { input: 2, output: 10 },
+    lowering: {
+      ...ANTHROPIC_LOWERING_BASE,
+      // discount — PR footnote 2, 2026-12-25: "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude
+      // Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+      // minTokens — https://platform.claude.com/docs/en/models/opus-5-6/migration-guide, 2026-12-25: "The minimum
+      // cacheable prompt drops to 512 tokens" (the 5.5 row carries the base 1,024).
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
+      // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
+      // "Thinking types by model", row "Opus 5.6": no `thinking` field → "Adaptive", `"adaptive"` → "Adaptive",
+      // `"disabled"` → "400 error", `"enabled"` → "400 error"; under the table: "Only Claude Sonnet 5.5 accepts
+      // `"between_tools"` … Every other model returns a 400 error for it." So `thinking_control` is listed, there is no
+      // `thinkingOff`, and the three types are THINKING_TYPES_REJECTED's row (request-shapes.ts).
+      // The other three, https://platform.claude.com/docs/en/models/opus-5-6/migration-guide, "Request requirements" and
+      // the sections it links, 2026-12-25: forced_tool_choice — "The `tool_choice` types `any` and `tool` return a 400
+      // error"; sampling_params — "Omit `temperature`, `top_p`, and `top_k`"; assistant_prefill — "A request that ends
+      // with a prefilled assistant turn returns a 400 error."
+      rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
+      // https://platform.claude.com/docs/en/build-with-claude/effort, 2026-12-25: "Claude Opus 5.6 supports all five effort
+      // levels. **Start with `medium`, the default.**"; "Claude 4.7 and later models support both levels" (`max`, `xhigh`).
+      effort: { field: 'output_config.effort', default: 'medium', max: 'max' },
+    },
+    recovery: [
+      { signal: 'rate_limit', action: 'escalate', reason: '429 from Anthropic — escalate to fallback chain' },
+      { signal: 'model_not_found', action: 'escalate', reason: 'Model deprecated/renamed — escalate (L-061)' },
+    ],
+    strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
+    weaknesses: ['cost', 'latency'],
+    notes:
+      'Claude Opus 5.6 (doc-read 2026-12-25; released 2026-12-21, "Latest"). For long-running agentic coding and knowledge work. $4/$20 (cache read $0.20 = 5%, writes $5 5m / $8 1h, batch $2/$10), the same prices as Opus 5.5; 1M ctx, 128K out, minimum cacheable prompt 512 tokens, adaptive thinking always on, default effort medium (this library sends none), cutoff Oct 2026, retirement not sooner than 2027-12-21. Requires 30-day data retention unless the organization is eligible for zero data retention; a request that does not meet this is a 400. Rejects (400) thinking disabled/enabled/between_tools, forced tool_choice, temperature/top_p/top_k, assistant prefill — this library drops them and says so. A thinking block whose earlier turns changed is a 400 by default: this library sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Only Opus 5.6 reads its blocks (a fallover elsewhere strips them and says so); it reads Fable 5.2, Opus 5.5, Opus 5, Sonnet 5.6, Sonnet 5.5, Haiku 5.5 and earlier blocks, and not Fable 5.1 or Fable 5. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-opus-5-5 minus one on every archetype.',
+    family: 'claude-opus',
+    // COLD-START PRIOR = claude-opus-5-5's prior MINUS ONE on every archetype (the alpha.121 rule, as
+    // claude-fable-5-2 follows it): judgment, unmeasured.
+    archetypePerf: {
+      critique: 8,
+      plan: 8,
+      generate: 7,
+      ask: 7,
+      extract: 7,
+      transform: 7,
+      hunt: 6,
+      summarize: 6,
+      classify: 6,
+    },
+  },
+  {
     id: 'claude-opus-4-7',
     verifiedAgainstDocs: '2026-08-14',
     provider: 'anthropic',
@@ -5209,6 +5297,100 @@ const PROFILES_RAW: ModelProfile[] = [
       hunt: 6,
       summarize: 7,
       classify: 7,
+    },
+  },
+  {
+    // ── Claude Sonnet 5.6 — onboarded alpha.145 (2026-12-25), registry-only ──
+    // PROVENANCE — read 2026-12-25 on Anthropic's own pages, each named beside the field it gives:
+    //   https://platform.claude.com/docs/en/models/sonnet-5-6/overview (OV)
+    //   https://platform.claude.com/docs/en/models/sonnet-5-6/whats-new-sonnet-5-6 (WN)
+    //   https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide (MG)
+    //   https://platform.claude.com/docs/en/about-claude/pricing (PR)
+    //   https://platform.claude.com/docs/en/build-with-claude/effort (EF)
+    //   https://platform.claude.com/docs/en/build-with-claude/preserved-thinking (PT)
+    // NOT TAKEN from claude-sonnet-5-5: its off-switch (`lowering.thinkingOff`, `between_tools`) and the
+    //   `thinking_with_short_output` cliff that sends it. WN "Thinking can't be disabled": "The setting that turns
+    //   thinking off on Claude Sonnet 5.5, `thinking: {"type": "between_tools"}`, returns a 400 error."
+    // TAKEN FROM claude-sonnet-5-5 as judgment, not read off a page: maxTools, parallelToolCalls,
+    //   structuredOutput, systemPromptMode, streaming, lowering.system, lowering.cache.strategy,
+    //   lowering.cache.ttlSeconds, lowering.tools, recovery, strengths, weaknesses (none), and archetypePerf (less
+    //   one). probedLimits: none, no probe has touched this model.
+    // versionAdded deliberately UNSET, the claude-fable-5-2 convention (an unstamped profile never outranks a
+    // stamped one in the archetype-less family head, which is claude-sonnet-5-5 by its alpha.136 stamp);
+    // registered at 2.0.0-alpha.145. (No closing brace may sit between `id` and `provider` in this block:
+    // scripts/check-model-releases.mjs.)
+    id: 'claude-sonnet-5-6', // OV "Model IDs", row "Claude API", 2026-12-25
+    verifiedAgainstDocs: '2026-12-25',
+    provider: 'anthropic',
+    // 'preview', not 'current' — see claude-opus-5-6: no chain, cost mode or family head reads it; an explicit
+    // `ir.models` entry reaches it.
+    status: 'preview',
+    // alpha.145 — read 2026-12-25 on this model's page (OV "Availability": Status "Active (latest)", Retirement "Not sooner than
+    // December 21, 2027"); https://platform.claude.com/docs/en/about-claude/model-deprecations, same day, lists
+    // `claude-sonnet-5-6` as Current state Active with the same floor.
+    providerLifecycle: { status: 'active', readOn: '2026-12-25', url: 'https://platform.claude.com/docs/en/models/sonnet-5-6/overview', retirementFloor: '2027-12-21' },
+    // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/models/sonnet-5-6/overview — "Input → output: Text and images → text".
+    inputModalities: ['text', 'image'],
+    maxContextTokens: 1_000_000, // OV "Capabilities", 2026-12-25: "Context window 1M tokens"
+    maxOutputTokens: 128_000, // OV "Capabilities", 2026-12-25: "Max output 128K tokens"
+    maxTools: 64,
+    parallelToolCalls: true,
+    structuredOutput: 'grammar',
+    systemPromptMode: 'inline',
+    streaming: true,
+    cliffs: [],
+    // alpha.145 — prices read 2026-12-25 on https://platform.claude.com/docs/en/about-claude/pricing
+    //   ("Model pricing" row "Claude Sonnet 5.6": $2 / 5m writes $2.50 / 1h writes $4 / cache hits $0.10 / $10 per MTok;
+    //   "Batch processing" row "Claude Sonnet 5.6": $1 / $5 per MTok).
+    costInputPer1m: 2.0,
+    costOutputPer1m: 10.0,
+    costCacheWritePer1m: { fiveMinute: 2.5, oneHour: 4 },
+    costBatchPer1m: { input: 1, output: 5 },
+    lowering: {
+      ...ANTHROPIC_LOWERING_BASE,
+      // discount — PR footnote 2, 2026-12-25: "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude
+      // Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+      // minTokens — https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide, 2026-12-25: "The minimum
+      // cacheable prompt drops from 1,024 … to 512 tokens" (the 5.5 row carries the base 1,024).
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
+      // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
+      // "Thinking types by model", row "Sonnet 5.6": no `thinking` field → "Adaptive", `"adaptive"` → "Adaptive",
+      // `"disabled"` → "400 error", `"enabled"` → "400 error"; under the table: "Only Claude Sonnet 5.5 accepts
+      // `"between_tools"` … Every other model returns a 400 error for it." So `thinking_control` is listed, there is no
+      // `thinkingOff`, and the three types are THINKING_TYPES_REJECTED's row (request-shapes.ts).
+      // The other three, https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide, "Request requirements" and
+      // the sections it links, 2026-12-25: forced_tool_choice — "Claude Sonnet 5.6 rejects a `tool_choice` of type `any`
+      // or `tool` with a 400 error"; sampling_params — "Claude Sonnet 5.6 returns a 400 error if the request body has
+      // `temperature`, `top_p`, or `top_k`, even at their default values … API versions before `2026-10-21` return the
+      // error only for a non-default value, or for `temperature` and `top_p` together"; assistant_prefill — "Claude
+      // Sonnet 5.6 rejects a prefilled last assistant turn with a 400 error".
+      rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
+      // https://platform.claude.com/docs/en/build-with-claude/effort, 2026-12-25: "Claude Sonnet 5.6 supports all five effort
+      // levels. **Start with `medium`, the default.**" (Sonnet 5.5's is `high`); "Claude 4.7 and later models support both
+      // levels" (`max`, `xhigh`).
+      effort: { field: 'output_config.effort', default: 'medium', max: 'max' },
+    },
+    recovery: [
+      { signal: 'rate_limit', action: 'escalate', reason: '429 — escalate' },
+      { signal: 'model_not_found', action: 'escalate', reason: 'Deprecated — escalate (L-061)' },
+    ],
+    strengths: ['quality', 'tool_use', 'long_context', 'cache_friendly'],
+    weaknesses: [],
+    notes:
+      'Claude Sonnet 5.6 (doc-read 2026-12-25; released 2026-12-21, "Latest"). "The best combination of speed and intelligence". $2/$10 (cache read $0.10 = 5%, writes $2.50 5m / $4 1h, batch $1/$5), the same prices as Sonnet 5.5; 1M ctx, 128K out, minimum cacheable prompt 512 tokens, cutoff Oct 2026, retirement not sooner than 2027-12-21. Adaptive thinking is always on: the between_tools setting that turns up-front thinking off on Sonnet 5.5 is a 400 here, and thinking counts toward max_tokens. Default effort medium (Sonnet 5.5: high), and this library sends none, so a move from 5.5 changes the effort. Rejects (400) thinking disabled/enabled/between_tools, forced tool_choice, temperature/top_p/top_k, assistant prefill — this library drops them and says so. A thinking block whose earlier turns changed is a 400 by default: this library sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Its blocks are read by Sonnet 5.6 and Opus 5.6 only (a fallover elsewhere strips them and says so); it reads Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 and earlier blocks, and none of Opus 5.6 or any Fable model. Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-sonnet-5-5 minus one on every archetype.',
+    family: 'claude-sonnet',
+    // COLD-START PRIOR = claude-sonnet-5-5's prior MINUS ONE on every archetype (the alpha.121 rule, as
+    // claude-fable-5-2 follows it): judgment, unmeasured.
+    archetypePerf: {
+      ask: 7,
+      generate: 7,
+      plan: 7,
+      critique: 7,
+      extract: 7,
+      transform: 7,
+      hunt: 5,
+      summarize: 6,
+      classify: 6,
     },
   },
 
