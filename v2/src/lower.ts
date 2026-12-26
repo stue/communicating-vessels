@@ -20,6 +20,7 @@
 import type {
   CompiledRequest,
   Constraints,
+  EffortLevel,
   HistoryCachePolicy,
   Message,
   PromptIR,
@@ -125,8 +126,21 @@ export interface LoweringResult {
      * off-switch.
      */
     thinkingOff?: ThinkingOffOutcome;
+    /**
+     * alpha.146 (R5) — a declared `constraints.effort` this lowering did not
+     * send to an Anthropic model, and why. compile() turns it into a mutation.
+     * Absent when none was declared, when it was sent, and on every other
+     * provider, where the field stays a record.
+     */
+    effortNotSent?: EffortNotSent;
   };
 }
+
+export type EffortNotSent =
+  | { why: 'above-max'; level: string; max: string }
+  | { why: 'no-profile-setting'; level: string }
+  | { why: 'unknown-level'; level: string }
+  | { why: 'gateway-route'; level: string };
 
 export type ThinkingOffOutcome =
   | { sent: 'disabled' | 'between_tools' }
@@ -136,18 +150,39 @@ export type ThinkingOffOutcome =
 const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /**
+ * alpha.146 (R5) — the effort an Anthropic request carries: the level the
+ * caller declared, where the profile holds `lowering.effort` and the level is
+ * not above its `max`; else none, and why. Nothing is lowered to fit. Pure.
+ */
+export function anthropicEffort(
+  profile: Pick<ModelProfile, 'lowering'>,
+  declared: EffortLevel | undefined,
+): { level?: EffortLevel; notSent?: EffortNotSent } {
+  if (declared === undefined || declared === null) return {};
+  const effort = profile.lowering.effort;
+  if (!effort) return { notSent: { why: 'no-profile-setting', level: declared } };
+  const rank = EFFORT_ORDER.indexOf(declared);
+  if (rank < 0) return { notSent: { why: 'unknown-level', level: String(declared) } };
+  if (rank > EFFORT_ORDER.indexOf(effort.max)) return { notSent: { why: 'above-max', level: declared, max: effort.max } };
+  return { level: declared };
+}
+
+/**
  * alpha.134 (R2) — decide the Anthropic thinking field when the short-output
- * cliff fired. kgauto sends no effort on this wire, so the effort in force is
- * the model's documented default (`lowering.effort.default`). Pure.
+ * cliff fired. The effort in force is the level the request carries
+ * (`sentEffort`, alpha.146), else the model's documented default
+ * (`lowering.effort.default`). Pure. (was: always the default, "kgauto sends
+ * no effort on this wire", until alpha.146.)
  */
 export function anthropicThinkingOff(
   profile: Pick<ModelProfile, 'lowering'>,
   forceThinkingZero: boolean | undefined,
   binding: unknown,
+  sentEffort?: EffortLevel,
 ): { thinking?: { type: 'disabled' | 'between_tools' }; outcome?: ThinkingOffOutcome } {
   const off = profile.lowering.thinkingOff;
   if (!forceThinkingZero || !off) return {};
-  const effort = profile.lowering.effort?.default;
+  const effort = sentEffort ?? profile.lowering.effort?.default;
   if (off.effortAtMost && effort && EFFORT_ORDER.indexOf(effort) > EFFORT_ORDER.indexOf(off.effortAtMost)) {
     return { outcome: { withheld: 'effort', type: off.type, effort, effortAtMost: off.effortAtMost } };
   }
@@ -274,7 +309,8 @@ function lowerAnthropic(
   const binding = prefixBindingFor(profile.id, messages);
   // alpha.134 (R2) — the model's own off-switch, on the short-output cliff.
   // The binding wins when both apply (see ThinkingOffOutcome); said either way.
-  const off = anthropicThinkingOff(profile, hints.forceThinkingZero, binding);
+  const effort = anthropicEffort(profile, ir.constraints?.effort);
+  const off = anthropicThinkingOff(profile, hints.forceThinkingZero, binding, effort.level);
   const thinking = off.thinking ?? binding;
 
   return {
@@ -285,6 +321,7 @@ function lowerAnthropic(
       messages,
       tools,
       ...(thinking ? { thinking } : {}),
+      ...(effort.level ? { output_config: { effort: effort.level } } : {}),
       // alpha.8: trust profile.maxOutputTokens. The historical Math.min(_, 4096)
       // floor surprised every consumer once (PB-Cairn contract-gaps brief, Gap 3).
       // Profile is the single source of truth; consumers wanting a tighter
@@ -298,6 +335,7 @@ function lowerAnthropic(
       estimatedCacheSavingsUsd: cacheSavings,
       ...(prefillGate.dropped.length > 0 ? { rejectedShapesDropped: prefillGate.dropped } : {}),
       ...(off.outcome ? { thinkingOff: off.outcome } : {}),
+      ...(effort.notSent ? { effortNotSent: effort.notSent } : {}),
     },
   };
 }
@@ -1035,6 +1073,7 @@ function lowerOpenRouter(ir: PromptIR, profile: ModelProfile): LoweringResult {
   // traffic where the conservative default (no thinking overrides emitted)
   // is the comparable one.
   const parts = buildOpenAICompatibleParts(ir);
+  const level = ir.constraints?.effort;
   return {
     request: {
       provider: 'openrouter',
@@ -1048,6 +1087,8 @@ function lowerOpenRouter(ir: PromptIR, profile: ModelProfile): LoweringResult {
       cacheableTokens: 0,
       historyCacheableTokens: parts.historyCacheableTokens,
       estimatedCacheSavingsUsd: 0,
+      // alpha.146 (R5) — an Anthropic model is reached without `output_config` here.
+      ...(level && profile.provider === 'anthropic' ? { effortNotSent: { why: 'gateway-route' as const, level } } : {}),
     },
   };
 }

@@ -40,9 +40,10 @@
  * pollute compile_outcomes.
  */
 
-import type { ApiKeys, NormalizedTokens, PromptIR } from './ir.js';
+import type { ApiKeys, EffortLevel, NormalizedTokens, PromptIR } from './ir.js';
 import { compile } from './compile.js';
 import { execute } from './execute.js';
+import { anthropicEffort } from './lower.js';
 import { tryGetProfile, inferProviderFromId } from './profiles.js';
 import { _internal, servedModelDiffers } from './call.js';
 import { computeCostUsd } from './brain.js';
@@ -380,6 +381,15 @@ export interface GoldenEvalOptions {
    * cases before the eval says anything — the measured-perf writer's floor; was 5).
    */
   minJudgeableCases?: number;
+  /**
+   * alpha.146 (R6) — the effort each arm is replayed at, set as `constraints.effort` on that arm's requests in
+   * place of whatever the captured one declares, and sent by the same rule (`Constraints.effort`: on Anthropic, up
+   * to the model's highest level). Absent: the captured request's own. A level names a different amount of thinking
+   * on each model, and models differ in their default, so a comparison that names neither compares the two defaults.
+   * The run's notes say both.
+   */
+  incumbentEffort?: EffortLevel;
+  candidateEffort?: EffortLevel;
   /** What fired the eval. Default 'manual' (Stage 1). */
   triggerSource?: 'manual' | 'supply' | 'price' | 'demand' | 'fallback' | 'control';
   /** Brain access — direct PostgREST (operator convention). */
@@ -1285,6 +1295,17 @@ export async function runGoldenEval(
     );
   }
 
+  // alpha.146 (R6) — said on every run that names one, with what the lowering does with it.
+  if (opts.incumbentEffort !== undefined || opts.candidateEffort !== undefined) {
+    const arm = (name: string, model: string, level: EffortLevel | undefined): string => {
+      if (level === undefined) return `${name} as captured`;
+      const p = tryGetProfile(model);
+      const sent = p?.provider === 'anthropic' && anthropicEffort(p, level).level !== undefined;
+      return `${name} ${level}${sent ? '' : ` (declared, not sent to ${model})`}`;
+    };
+    notes.push(`effort: ${arm('incumbent', incumbentModel, opts.incumbentEffort)}, ${arm('candidate', candidateModel, opts.candidateEffort)}`);
+  }
+
   // 3) Replay each case on both sides.
   //
   // Release B: on the strategy axis, arm B replays the SAME IR with a
@@ -1301,6 +1322,7 @@ export async function runGoldenEval(
   const replay = async (
     ir: PromptIR,
     model: string,
+    effort: EffortLevel | undefined,
     captureGates = false,
   ): Promise<ReplayLeg> => {
     let gates: ReplayLeg['gates'];
@@ -1308,7 +1330,7 @@ export async function runGoldenEval(
       const evalIr: PromptIR = {
         ...ir,
         models: [model],
-        constraints: { ...(ir.constraints ?? {}), forceModel: model },
+        constraints: { ...(ir.constraints ?? {}), forceModel: model, ...(effort !== undefined ? { effort } : {}) },
       };
       const compiled = compile(evalIr);
       if (captureGates) {
@@ -1356,7 +1378,10 @@ export async function runGoldenEval(
       // latency-floor comparison with retry overhead). Backoff is
       // class-aware: rate limits wait out the quota window (see
       // replayRetryDelayMs), everything else retries fast.
-      if (!exec.ok && exec.errorType === 'retryable') {
+      // alpha.146 — a refusal, a schema stop and a 400 about the model are its
+      // answer to this request, not a blip: `retryable` there means the next
+      // MODEL, and the same request is not sent again.
+      if (!exec.ok && exec.errorType === 'retryable' && !exec.discarded && !exec.modelRejects) {
         const delayMs = replayRetryDelayMs(exec.errorCode);
         await new Promise((r) => setTimeout(r, delayMs));
         started = Date.now();
@@ -1364,13 +1389,29 @@ export async function runGoldenEval(
       }
       const latencyMs = Date.now() - started;
 
+      // alpha.146 (R2) — a schema stop is the contract violation a JSON parse
+      // failure is: the leg answered, and what it wrote is discarded.
+      if (!exec.ok && exec.errorCode === 'schema_enforcement_failed') {
+        return {
+          ok: true,
+          text: '',
+          structuredOutput: null,
+          tokensIn: exec.tokens?.input ?? 0,
+          tokensOut: exec.tokens?.output ?? 0,
+          latencyMs,
+          contractViolation: exec.errorCode,
+          toolCallCount: 0,
+          servedModel: exec.discarded?.servedModel,
+          ...(gates ? { gates } : {}),
+        };
+      }
       if (!exec.ok) {
         return {
           ok: false,
           text: '',
           structuredOutput: null,
-          tokensIn: 0,
-          tokensOut: 0,
+          tokensIn: exec.tokens?.input ?? 0,
+          tokensOut: exec.tokens?.output ?? 0,
           latencyMs,
           errorClass: exec.errorCode,
           toolCallCount: 0,
@@ -1502,6 +1543,9 @@ export async function runGoldenEval(
         return {
           ok: false,
           reason: `judge ${exec.errorType} ${exec.errorCode ?? 'unknown'} (HTTP ${exec.status}): ${String(exec.message ?? '').slice(0, 120)}`,
+          // alpha.146 — a judge that declined after a 200 reports its usage. It is counted, and can be above the bill:
+          // some refusals before any output are not billed, and no field says which.
+          ...(exec.discarded ? { tokens: exec.discarded.tokens } : {}),
         };
       }
       const parsed = parseJudgeVerdict(exec.response.text);
@@ -1559,8 +1603,8 @@ export async function runGoldenEval(
       `Case ${i + 1}/${goldenRows.length} (golden #${row.id}): replaying ${incumbentModel} + ${candidateModel}…`,
     );
     const [inc, cand] = await Promise.all([
-      replay(row.ir, incumbentModel),
-      replay(armBIr(row.ir), candidateModel, axis === 'strategy'),
+      replay(row.ir, incumbentModel, opts.incumbentEffort),
+      replay(armBIr(row.ir), candidateModel, opts.candidateEffort, axis === 'strategy'),
     ]);
 
     // ── Release B: the HARD precondition guard — the engine convicts itself
@@ -1727,6 +1771,10 @@ export async function runGoldenEval(
     if (!cand.ok) {
       violations.push('candidate_error');
       bumpFloor('candidate_error');
+    } else if (cand.contractViolation === 'schema_enforcement_failed') {
+      // Named before `empty`: its text is discarded, not missing.
+      violations.push('schema');
+      bumpFloor('schema');
     } else if (cand.tokensOut === 0 || (cand.text.trim() === '' && !cand.structuredOutput)) {
       violations.push('empty');
       bumpFloor('empty');

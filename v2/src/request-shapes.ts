@@ -375,12 +375,11 @@ const SONNET_56_GUIDE = 'https://platform.claude.com/docs/en/models/sonnet-5-6/m
  * ("Fable 5.2, Mythos 5.2") holds for each of them.
  *
  * `onlyThese`: no model outside the table reads this producer either, so any
- * other target strips. The same page, "Earlier models": Opus 4.8, Sonnet 5,
- * Haiku 4.5 and earlier read only each other, Opus 5 itself and those, Fable 5
- * and Mythos 5 each other, Mythos Preview, Opus 5 and those. The three rows
- * without it (Fable 5.1, Fable 5, Opus 5) are not gated toward an earlier
- * model, as before alpha.145: their blocks pass as given and the API drops what
- * the target cannot read.
+ * other target strips, another provider's included. The three rows without it
+ * (Fable 5.1, Fable 5, Opus 5) are answered toward an earlier Claude model by
+ * {@link THINKING_EARLIER_TABLE}. (was: not gated toward an earlier model, the
+ * API dropping what the target cannot read and nothing saying so, until
+ * alpha.146.)
  */
 const THINKING_SWITCH_COLUMNS: ReadonlyArray<{ to: string; ids: readonly string[] }> = [
   { to: 'Fable 5.2, Mythos 5.2', ids: ['claude-fable-5-2', 'claude-mythos-5-2'] },
@@ -441,6 +440,45 @@ function thinkingSwitchRows(): ThinkingBlockRule[] {
   return rows;
 }
 
+/** What every row built from the page's second table says of its source. */
+const EARLIER_MODELS_SOURCE = '(preserved-thinking page, "Earlier models", read 2026-12-25)';
+
+/** "Claude Opus 4.8, Claude Sonnet 5, Claude Haiku 4.5, and earlier Claude Opus, Claude Sonnet, and Claude Haiku models." */
+const EARLIER_IDS: readonly string[] = ['claude-sonnet-5', 'claude-opus-4*', 'claude-sonnet-4*', 'claude-haiku-4*', 'claude-3*'];
+
+/**
+ * alpha.146 (R4) — the page's second table, "For a switch to an earlier model", row by row:
+ * https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#earlier-models, read 2026-12-25. `to` and
+ * `readsOnlyFrom` are the page's two cells; `from` is the second cell as ids (a model reading itself has no row).
+ */
+const THINKING_EARLIER_TABLE: ReadonlyArray<{ to: string; readsOnlyFrom: string; ids: readonly string[]; from: readonly string[] }> = [
+  {
+    to: 'Opus 4.8, Sonnet 5, Haiku 4.5, and earlier Opus, Sonnet, and Haiku models',
+    readsOnlyFrom: 'Each other',
+    ids: EARLIER_IDS,
+    from: EARLIER_IDS,
+  },
+  { to: 'Opus 5', readsOnlyFrom: 'Itself, and the models in the first row', ids: ['claude-opus-5'], from: EARLIER_IDS },
+  {
+    to: 'Fable 5 and Mythos 5',
+    readsOnlyFrom: 'Each other, Mythos Preview, Opus 5, and the models in the first row',
+    ids: ['claude-fable-5', 'claude-mythos-5'],
+    from: ['claude-fable-5', 'claude-mythos-5', 'claude-mythos-preview', 'claude-opus-5', ...EARLIER_IDS],
+  },
+];
+
+/** The second table as matrix rows: each target's readable producers, then every other Claude model as not read. */
+function thinkingEarlierRows(): ThinkingBlockRule[] {
+  return THINKING_EARLIER_TABLE.flatMap(({ to, readsOnlyFrom, ids, from }) => {
+    const source = `To ${to}: reads blocks only from: ${readsOnlyFrom} ${EARLIER_MODELS_SOURCE}`;
+    return ids.flatMap((reader) => [
+      // A pattern stands for several models, so its row toward itself is kept ("Each other").
+      ...from.filter((p) => p !== reader || p.endsWith('*')).map((producer) => ({ producer, reader, reads: true, source })),
+      { producer: 'claude-*', reader, reads: false, source },
+    ]);
+  });
+}
+
 const FABLE_52_READS_EARLIER =
   'Claude Sonnet 5 and earlier Opus, Sonnet, and Haiku models are the earlier models in this section. A conversation that moves from one of them to … any Claude Fable or Claude Mythos model keeps its reasoning. (preserved-thinking page, "Earlier models")';
 const HAIKU_55_READS =
@@ -450,8 +488,9 @@ const HAIKU_55_DOES_NOT_READ =
 
 /**
  * The thinking-block matrix, as data. alpha.145: every pair the page's table
- * names comes from {@link THINKING_SWITCH_TABLE}; the rows after it hold what
- * the table does not name. The API drops an unreadable block silently (HTTP
+ * names comes from {@link THINKING_SWITCH_TABLE}; alpha.146: every switch to an
+ * earlier Claude model from {@link THINKING_EARLIER_TABLE}; the rows after them
+ * hold what neither table names. The API drops an unreadable block silently (HTTP
  * 200); kgauto strips it on that leg and SAYS so — it says what the wire hides.
  * (was: hand-written rows from the Opus 5.5 / Sonnet 5.5 guides of 2026-10-06,
  * the Haiku 5.5 guide of 2026-10-25 and the Fable 5.2 column of the page as
@@ -459,6 +498,7 @@ const HAIKU_55_DOES_NOT_READ =
  */
 export const THINKING_BLOCK_MATRIX: readonly ThinkingBlockRule[] = Object.freeze([
   ...thinkingSwitchRows(),
+  ...thinkingEarlierRows(),
   // ── Producers the table does not name: the earlier models ──
   { producer: 'claude-*', reader: 'claude-fable-5-2', reads: true, source: FABLE_52_READS_EARLIER },
   { producer: 'claude-sonnet-5', reader: 'claude-haiku-5-5', reads: true, source: HAIKU_55_READS },
@@ -560,8 +600,9 @@ export function thinkingDroppedAdvisory(from: string, to: string, stripped: numb
       : `If the reasoning matters on fallover, put a model that reads ${from}'s thinking (${readers.join(', ') || 'none documented'}) behind it in the chain; otherwise nothing to do — the answer was served.`,
     // alpha.132 — a leg with Fable 5.2 on either side points at its migration guide.
     // alpha.145 — a leg with a 5.6 model on either side points at the page that holds the table.
+    // alpha.146 — so does a leg the page's second table answered.
     docsUrl:
-      is56(from) || is56(to)
+      is56(from) || is56(to) || rule?.source.includes(EARLIER_MODELS_SOURCE)
         ? PRESERVED_THINKING_PAGE
         : from === 'claude-fable-5-2' || to === 'claude-fable-5-2'
         ? FABLE_52_GUIDE

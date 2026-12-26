@@ -168,10 +168,10 @@ export interface IntentDeclaration {
 /**
  * alpha.57 — dialect-level reasoning-effort tier (data-first).
  *
- * Vocabulary is a portfolio-level tier ladder (low → max), NOT any provider's
- * wire value — mapping to `reasoning_effort` (OpenAI) / thinking budgets
- * (Anthropic) / `thinkingConfig` (Gemini) stays consumer-side until
- * routing-on-effort ships. Declaring it records the tier on the brain row
+ * Vocabulary is a portfolio-level tier ladder (low → max). On Anthropic it is
+ * also the wire's own (`output_config.effort`), and a declared level is sent
+ * there (alpha.146); mapping to `reasoning_effort` (OpenAI) / `thinkingConfig`
+ * (Gemini) stays consumer-side until routing-on-effort ships. Declaring it records the tier on the brain row
  * (`compile_outcomes.effort`, migration 033) so effort×archetype quality
  * evidence accumulates BEFORE any routing logic exists — same data-first
  * sequencing as `tool_orchestration` (alpha.20).
@@ -218,13 +218,24 @@ export interface Constraints {
   maxCostUsd?: number;
   /**
    * alpha.57 (data-first): the reasoning-effort tier the consumer ran (or
-   * intends to run) this call at. RECORDED, NOT APPLIED — the compiler does
-   * not emit provider thinking/effort params from this field and does not
-   * route on it yet; it flows to `compile_outcomes.effort` via record()'s
-   * registry auto-enrich (same pattern as `mutationsApplied`/advisories).
-   * Declare it truthfully: this is consumer-reported ground truth, like
-   * `tokensIn`/`latencyMs`. Does NOT enter the shape key (no learning-key
-   * fragmentation).
+   * intends to run) this call at.
+   *
+   * alpha.146 — SENT ON ANTHROPIC, a record everywhere else. On a target whose
+   * profile holds `lowering.effort`, the request carries
+   * `output_config.effort` with this level (`compileForAISDKv6`:
+   * `providerOptions.anthropic.effort`). A level above the model's highest, or
+   * an Anthropic target that takes no effort, sends nothing and a mutation
+   * `effort-not-sent-…` says which and why; no level is ever lowered to fit.
+   * `providerOverrides.anthropic.output_config.effort` wins over it. On every
+   * other provider the compiler emits no effort or thinking param from this
+   * field. It is not routed on. (was: "RECORDED, NOT APPLIED" on every
+   * provider, until alpha.146.)
+   *
+   * It flows to `compile_outcomes.effort` via record()'s registry auto-enrich
+   * (same pattern as `mutationsApplied`/advisories); what was sent is
+   * `effort_set`. Declare it truthfully: this is consumer-reported ground
+   * truth, like `tokensIn`/`latencyMs`. Does NOT enter the shape key (no
+   * learning-key fragmentation).
    */
   effort?: EffortLevel;
   /** Caller wants structured (JSON) output. */
@@ -683,6 +694,8 @@ export type CompiledRequest =
          * `disabled` (Haiku 5.5, Opus 5, Sonnet 5) or `between_tools` (Sonnet 5.5).
          */
         | { type: 'disabled' | 'between_tools' };
+      /** alpha.146 (R5) — the effort the caller declared (`constraints.effort`), on a model whose profile holds `lowering.effort`. */
+      output_config?: { effort?: EffortLevel };
     }
   | {
       provider: 'google';
@@ -1626,6 +1639,10 @@ export interface CallOptions {
    * telemetry bug must never take down the call it is observing. It is a
    * notification, not a hook that can veto or alter the walk.
    *
+   * On a streaming call it fires after the failed model's last `onChunk` and
+   * before the next model's first one: the place to clear text already shown,
+   * which a refusal partway through a stream requires (alpha.146).
+   *
    * alpha.140 — `call()` records the attempts it walked itself, on its own
    * row (`compile_outcomes.walked_attempts`, one entry per non-success
    * attempt, the skipped ones included). This hook is for the consumer's own
@@ -1757,8 +1774,16 @@ export interface CallOptions {
    * (network error, retryable provider error), kgauto walks to the next
    * fallback target and restarts streaming from its first chunk —
    * `onChunk` fires fresh from the new target. Consumer detects via the
-   * post-call `CallResult.fellOverFrom`. To opt out of fallback for
-   * streaming, set `noFallback: true` alongside `onChunk`.
+   * post-call `CallResult.fellOverFrom`, or as it happens via
+   * `onFailedAttempt`. To opt out of fallback for streaming, set
+   * `noFallback: true` alongside `onChunk`.
+   *
+   * alpha.146 — an Anthropic stop reason arrives at the END of the stream, so a
+   * model can refuse (`refusal`), or stop with `schema_enforcement_failed`,
+   * after `onChunk` was given part of its text. The provider says to discard
+   * that text. kgauto cannot take it back: `onFailedAttempt` fires with that
+   * attempt before the next model's first chunk, and where nothing is left to
+   * walk to, `call()` throws a `CallError`. Clear what you showed on either.
    *
    * Filed by playbacksam s42 (2026-05-22) as `streaming-output-callback-
    * on-callresult` for ComposeDrawer SSE; perceived-latency UX win
@@ -1784,7 +1809,8 @@ export interface CallOptions {
   goldenCapture?: import('./golden.js').GoldenCaptureOptions;
   /**
    * alpha.66 — one same-model retry on a structured-output contract violation
-   * (`max_tokens_on_structured_output` / `structured_output_parse_failed`)
+   * (`max_tokens_on_structured_output` / `structured_output_parse_failed` /
+   * alpha.146: `schema_enforcement_failed`)
    * BEFORE chain-walking to a lower-ranked tier. Filed by playbacksam
    * 2026-07-18 (`structured-output-truncation-retry-same-model`): on PB's
    * summarize surface the walk destination is measured quality-inferior
@@ -1893,6 +1919,20 @@ export interface CallAttempt {
   /** KG-18 step 1 — the provider's own name for the limit, when given. */
   quotaId?: string;
   /**
+   * alpha.146 (R1) — on a `refusal` row: the provider's `stop_details`. `category`
+   * is for code (`cyber`, `cryptanalysis`, `bio`, `frontier_llm` and `null` go
+   * to the next model of the chain, the one you named or the archetype's own,
+   * never to the cross-provider tail `call()` adds behind it; any other ends
+   * the call), `explanation` is for display;
+   * each is `null` where the provider gave none. Absent on every other row.
+   */
+  refusal?: { category: string | null; explanation: string | null };
+  /**
+   * alpha.146 (R3) — on a `model_rejects_request` row: which of the model's own
+   * request rules its 400 names. Absent on every other row.
+   */
+  modelRejects?: ModelRejectsKind;
+  /**
    * alpha.132 (R3c) — set on the attempt that re-sent the same target with
    * every thinking block stripped from the history, after it answered
    * `thinking_prefix_mismatch`: the number of blocks removed. The row before it
@@ -1907,31 +1947,51 @@ export interface CallAttempt {
    */
   truncatedText?: string;
   /**
-   * On a `max_tokens_on_text_output` row only, beside `truncatedText`: the usage
-   * the provider returned for the cut answer, which it billed. The same counts as
+   * On a `max_tokens_on_text_output` row, beside `truncatedText`, and on a
+   * `refusal` row (alpha.146): the usage the provider returned for the cut
+   * answer, which it billed, or reported for the refused one, billed or not:
+   * Anthropic does not bill some refusals that come before any output, and no
+   * field says so. The same counts as
    * `CallResult.response.tokens` gives a served one (`output` includes the
    * thinking on the Google wire); `cached` and `thinking` are absent where the
    * provider gave none. Absent on every other row.
    */
   tokens?: { input: number; output: number; cached?: number; thinking?: number };
   /**
-   * On a `max_tokens_on_text_output` row only, beside `tokens`: the model id the
-   * provider reported for the cut answer, as `CallResult.servedModel` gives it for
+   * Beside `tokens`, on the same two kinds of row: the model id the
+   * provider reported for that answer, as `CallResult.servedModel` gives it for
    * a served one. Absent where the provider reported none, and on every other row.
    */
   servedModel?: string;
 }
 
 /**
+ * alpha.146 (R3) — the request rules of one model that Anthropic answers with a
+ * 400: 30-day data retention, a `thinking.type` it does not take, a forced
+ * `tool_choice`, a prefilled assistant turn, an effort it does not take while
+ * thinking is off, an Anthropic-defined tool type.
+ */
+export type ModelRejectsKind =
+  | 'data_retention'
+  | 'thinking_type'
+  | 'forced_tool_choice'
+  | 'assistant_prefill'
+  | 'effort_with_thinking_off'
+  | 'tool_type';
+
+/**
  * Why fallback fired. Normalized for `CallResult.fallbackReason` (alpha.9).
  *
  *   - `rate_limit`           provider returned 429
- *   - `provider_error`       5xx, network, or other retryable upstream issue
+ *   - `provider_error`       5xx, network, or other retryable upstream issue;
+ *                            alpha.146: a refusal and a 400 about one model
+ *                            (`fellOverErrorCode` tells them apart)
  *   - `cost_cap`             preflight policy.maxCostPerCallUsd rejected target
  *   - `cliff`                alpha.8 contract violation (MAX_TOKENS on
  *                            structured output, parse-failed JSON); alpha.138:
  *                            a text answer cut at the cap under
- *                            `CallOptions.lengthIsFailure`
+ *                            `CallOptions.lengthIsFailure`; alpha.146:
+ *                            `schema_enforcement_failed`
  *   - `contract_violation`   other compile-time-contract failures (reserved
  *                            for alpha.10+ — e.g. mid-stream policy rejects)
  *   - `provider_auth_failed` alpha.14 — initial provider returned 401/403
@@ -2048,6 +2108,8 @@ export interface CallResult {
    *     for the requested shape ⇒ raise the cap / add an output-budget cliff.
    *   - `structured_output_parse_failed`  — the model emitted non-JSON ⇒ its
    *     declared `structuredOutput` capability is wrong for this shape.
+   *     (alpha.146: `schema_enforcement_failed`, the provider's own word for an
+   *     output that missed the schema you sent, is a third code under `'cliff'`.)
    *
    * The code was already computed in `attempts[]` and thrown away at record
    * time, so a surface could accumulate a dozen identical `'cliff'` rows that
@@ -2178,12 +2240,21 @@ export class CallError extends Error {
    * none (the compile's own mutations are not repeated here).
    */
   readonly mutationsApplied?: MutationApplied[];
+  /**
+   * alpha.146 (R1) — set when a model refused in this call: the category and the
+   * explanation of the last refusal, also where a later model failed for another
+   * reason and `lastErrorCode` says that one. Read it before you retry on
+   * `rate_limit` or a timeout: the request was refused. Show your own message for
+   * a `null` category; the provider gives no text for it.
+   */
+  readonly refusal?: CallAttempt['refusal'];
   constructor(
     message: string,
     attempts: CallAttempt[],
     lastStatus?: number,
     lastErrorCode?: string,
     mutationsApplied?: MutationApplied[],
+    refusal?: CallAttempt['refusal'],
   ) {
     super(message);
     this.name = 'CallError';
@@ -2191,6 +2262,7 @@ export class CallError extends Error {
     this.lastStatus = lastStatus;
     this.lastErrorCode = lastErrorCode;
     if (mutationsApplied && mutationsApplied.length > 0) this.mutationsApplied = mutationsApplied;
+    if (refusal) this.refusal = refusal;
   }
 }
 
@@ -2365,8 +2437,9 @@ export interface RecordInput {
    * `effort_set` column): on the AI-SDK adapter path the value it put in
    * `providerOptions` (e.g. `anthropic.effort: 'low'`), on the plain-fetch path
    * the value in the lowered request (OpenAI `reasoning_effort`, `'none'`
-   * included). `call()` sets it on a fallback row from the compile that served;
-   * when omitted, record() takes the registered compile's. `null` says the
+   * included; alpha.146: Anthropic `output_config.effort`, a
+   * `providerOverrides` level included). `call()` sets it on a fallback row
+   * from the request that served, and on every Anthropic row; when omitted, record() takes the registered compile's. `null` says the
    * serving request set none (the key is then left out). Distinct from
    * `effort`, which is what the CALLER declared.
    */
@@ -2485,7 +2558,7 @@ export interface WalkedAttempt {
   quota_id?: string;
   same_model_retry?: boolean;
   thinking_stripped_retry?: number;
-  /** Where the provider answered with usage on a failed attempt (a contract violation). */
+  /** Where the provider answered with usage on a failed attempt (a contract violation; alpha.146: a refusal). */
   tokens_in?: number;
   tokens_out?: number;
 }

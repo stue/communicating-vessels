@@ -281,9 +281,10 @@ export interface LoweringSpec {
    * alpha.134 — the model's effort knob, from
    * https://platform.claude.com/docs/en/build-with-claude/effort (each profile
    * cites its read): the request field, the level that applies when the
-   * request sends none, and the highest level the model takes. kgauto sends no
-   * effort on the plain-fetch wire; the adapter's short-output path sends
-   * `low` (R2).
+   * request sends none, and the highest level the model takes. kgauto sends the
+   * level a caller declares (`constraints.effort`, alpha.146), up to `max`; with
+   * none declared it sends no effort, except `low` on the adapter's short-output
+   * path (R2). (was: "kgauto sends no effort on the plain-fetch wire", until alpha.146.)
    */
   effort?: { field: 'output_config.effort'; default: 'low' | 'medium' | 'high'; max: 'high' | 'xhigh' | 'max' };
 }
@@ -1100,8 +1101,9 @@ const PROFILES_RAW: ModelProfile[] = [
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
     // our record (moved out of notes, 2026-12): ; 0 brain rows
+    // our record (moved out of notes, 2026-12): (was, until alpha.146:) Only Fable 5.2 / Mythos 5.2 read its blocks (a fallover elsewhere strips them and says so); it reads Fable 5.1, Fable 5, Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 and earlier blocks.
     notes:
-      'Claude Fable 5.2 (doc-read 2026-11-11; released 2026-11-09, "Latest"). For demanding reasoning and long-horizon agentic work. $8/$40 (cache read $0.20 = 2.5%, writes $10 5m / $16 1h, batch $4/$20), 1M ctx, 128K out, adaptive thinking always on, default effort high, cutoff Jun 2026, retirement not sooner than 2027-11-09. Rejects (400) forced tool_choice, thinking disabled/enabled/between_tools, temperature/top_p/top_k, assistant prefill — this library drops them and says so. The prefix check runs on every account: this library sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Only Fable 5.2 / Mythos 5.2 read its blocks (a fallover elsewhere strips them and says so); it reads Fable 5.1, Fable 5, Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 and earlier blocks. Requires 30-day data retention (not under ZDR unless authorized). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-fable-5-1 minus one on every archetype.',
+      'Claude Fable 5.2 (doc-read 2026-11-11; released 2026-11-09, "Latest"). For demanding reasoning and long-horizon agentic work. $8/$40 (cache read $0.20 = 2.5%, writes $10 5m / $16 1h, batch $4/$20), 1M ctx, 128K out, adaptive thinking always on, default effort high, cutoff Jun 2026, retirement not sooner than 2027-11-09. Rejects (400) forced tool_choice, thinking disabled/enabled/between_tools, temperature/top_p/top_k, assistant prefill — this library drops them and says so. The prefix check runs on every account: this library sends prefix_mismatch_behavior "drop_block" when the history carries thinking blocks and says what was dropped. Only Fable 5.2, Mythos 5.2 and Opus 5.6 read its thinking blocks (a fallover elsewhere strips them and says so); it reads those of Fable 5.1, Fable 5, Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5 and earlier models, not those of Opus 5.6 or Sonnet 5.6 (preserved-thinking page, read 2026-12-25). Requires 30-day data retention (not under ZDR unless authorized). Registry-only, status preview (no chain, cost-mode or family route until promoted). archetypePerf is JUDGMENT, cold start: claude-fable-5-1 minus one on every archetype.',
     family: 'claude-fable',
     // COLD-START PRIOR = claude-fable-5-1's prior MINUS ONE on every archetype
     // (the gpt-6.1-sol / opus-5-5 convention): judgment, so the `claude-fable`
@@ -1410,8 +1412,9 @@ const PROFILES_RAW: ModelProfile[] = [
     strengths: ['reasoning', 'agentic_coding', 'long_context', 'reliable_tool_use', 'structured_output'],
     weaknesses: ['cost', 'latency'],
     // our record (moved out of notes, 2026-12): , 0 brain rows
+    // our record (moved out of notes, 2026-12): (was, until alpha.146:) Thinking blocks are read on the Claude API only by Fable 5.1 / Mythos 5.1: a fallover elsewhere runs without them (call() strips them and says so).
     notes:
-      'Claude Opus 5.5 (doc-read 2026-10-06). $4/$20, cache reads $0.20 (0.05× base), 1M ctx, 128K out, adaptive thinking always on, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-09-22. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Thinking blocks are read on the Claude API only by Fable 5.1 / Mythos 5.1: a fallover elsewhere runs without them (call() strips them and says so). The vendor\'s own routing line, 2026-10-06: "start with Claude Opus 5.5 for most workloads. Use Claude Fable 5.1 for demanding reasoning and long-horizon agentic work". Comparative latency on the overview: "Moderate" (tier kept from Opus 5, unmeasured). archetypePerf is JUDGMENT.',
+      'Claude Opus 5.5 (doc-read 2026-10-06). $4/$20, cache reads $0.20 (0.05× base), 1M ctx, 128K out, adaptive thinking always on, default effort medium, cutoff Jun 2026, retirement not sooner than 2027-09-22. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Its thinking blocks are read, besides itself, only by Opus 5.6, Sonnet 5.6, Fable 5.2, Mythos 5.2, Fable 5.1 and Mythos 5.1 (preserved-thinking page, read 2026-12-25): a fallover elsewhere runs without them (call() strips them and says so). The vendor\'s own routing line, 2026-10-06: "start with Claude Opus 5.5 for most workloads. Use Claude Fable 5.1 for demanding reasoning and long-horizon agentic work". Comparative latency on the overview: "Moderate" (tier kept from Opus 5, unmeasured). archetypePerf is JUDGMENT.',
     family: 'claude-opus',
     // COLD-START PRIOR = claude-opus-5's prior MINUS ONE on every archetype.
     // Judgment, deliberately: the `claude-opus` head stays on the measured
@@ -5280,8 +5283,9 @@ const PROFILES_RAW: ModelProfile[] = [
     strengths: ['quality', 'tool_use', 'long_context', 'cache_friendly'],
     weaknesses: [],
     // our record (moved out of notes, 2026-12): , 0 brain rows
+    // our record (moved out of notes, 2026-12): (was, until alpha.146:) Its thinking blocks are read by Claude Opus 5.5 on the Claude API and Google Cloud (Opus 5.5 migration guide); any other fallover runs without them (call() strips them and says so).
     notes:
-      'Claude Sonnet 5.5 (doc-read 2026-10-06; cache read re-read 2026-10-25). $2/$10 (same as Sonnet 5), cache reads $0.10 (0.05×; was $0.20 / 0.1× until 2026-10-25), 1M ctx, 128K out, adaptive thinking (between_tools turns up-front thinking off; disabled is a 400), default effort high, cutoff Jun 2026, retirement not sooner than 2027-09-28. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Its thinking blocks are read by Claude Opus 5.5 on the Claude API and Google Cloud (Opus 5.5 migration guide); any other fallover runs without them (call() strips them and says so). The vendor\'s line, 2026-10-06: "The best combination of speed and intelligence"; comparative latency "Fast" (tier kept from Sonnet 5, unmeasured). archetypePerf is JUDGMENT.',
+      'Claude Sonnet 5.5 (doc-read 2026-10-06; cache read re-read 2026-10-25). $2/$10 (same as Sonnet 5), cache reads $0.10 (0.05×; was $0.20 / 0.1× until 2026-10-25), 1M ctx, 128K out, adaptive thinking (between_tools turns up-front thinking off; disabled is a 400), default effort high, cutoff Jun 2026, retirement not sooner than 2027-09-28. Rejects (400) thinking disabled/enabled, tool_choice any|tool, non-default temperature/top_p/top_k, assistant prefill — this library drops them and says so. Its thinking blocks are read, besides itself, only by Opus 5.6, Opus 5.5, Sonnet 5.6, Fable 5.2 and Mythos 5.2 (preserved-thinking page, read 2026-12-25); any other fallover runs without them (call() strips them and says so). The vendor\'s line, 2026-10-06: "The best combination of speed and intelligence"; comparative latency "Fast" (tier kept from Sonnet 5, unmeasured). archetypePerf is JUDGMENT.',
     family: 'claude-sonnet',
     // COLD-START PRIOR = claude-sonnet-5's prior MINUS ONE on every archetype
     // (judgment): the `claude-sonnet` head stays on the incumbent until the

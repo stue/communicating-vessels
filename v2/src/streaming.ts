@@ -15,6 +15,7 @@
 import type {
   CompiledRequest,
   InputTransformation,
+  ModelRejectsKind,
   NormalizedResponse,
   NormalizedTokens,
   ToolCall,
@@ -63,6 +64,110 @@ export function googleUsageTokens(u: GoogleUsageMetadata): NormalizedTokens {
 export const THINKING_SIGNATURE_SENTENCE = 'Invalid `signature` in `thinking` block';
 export function isThinkingSignatureMessage(message: string | undefined): boolean {
   return typeof message === 'string' && message.includes(THINKING_SIGNATURE_SENTENCE);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// alpha.146 — a 200 that is a failure (R1, R2), and a 400 about one model (R3)
+// ─────────────────────────────────────────────────────────────────────────
+
+/** What a failed attempt carries when the provider answered it: the usage it reported, never what was written. */
+export interface AnsweredFailure {
+  /** alpha.146 (R1) — on a `refusal`: the provider's category and explanation, `null` where it gave none. */
+  refusal?: { category: string | null; explanation: string | null };
+  /** alpha.146 (R3) — on a `model_rejects_request`: which of the model's own request rules the 400 names. */
+  modelRejects?: ModelRejectsKind;
+  /** alpha.146 (R1, R2) — the usage, stop reason and served model of a response that must be discarded. */
+  discarded?: Pick<NormalizedResponse, 'tokens' | 'finishReason' | 'servedModel'>;
+}
+
+/**
+ * The refusal categories whose request goes to the next model, typed from
+ * https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories,
+ * "Handling by category", read 2026-12-25: "`cyber`, `cryptanalysis`, `bio`, `frontier_llm` | Retry on a fallback
+ * model"; "`null` | Retry on a fallback model and show your own message"; "`reasoning_extraction` | Change the
+ * prompt. No fallback model is recommended". `general_harms` has no row there, and the 5.6 pair's own fallback
+ * never retries it. "More values can be added": a value not in this set is not walked. "The next model" is one of the
+ * chain the caller named or the library resolved: `call()` leaves the cross-provider tail it adds itself out of it.
+ */
+const REFUSAL_CATEGORIES_WALKED: ReadonlySet<string> = new Set(['cyber', 'cryptanalysis', 'bio', 'frontier_llm']);
+export function refusalWalks(category: string | null): boolean {
+  return category === null || REFUSAL_CATEGORIES_WALKED.has(category);
+}
+
+/**
+ * alpha.146 (R1, R2) — the failure an Anthropic 200 is when its `stop_reason` says the response is not to be used,
+ * or undefined when it is an answer. One derivation for the single-shot and the streamed path. The text and the
+ * tool calls are left out of the result, `raw` included: a refusal "can come after a complete `tool_use` block"
+ * (Refusal responses), and a schema stop says "Discard the response, and don't run its tool calls" (Handling stop
+ * reasons), both read 2026-12-25.
+ */
+export function failureOfStopReason(
+  model: string,
+  status: number,
+  response: NormalizedResponse,
+  stopDetails: unknown,
+): Extract<StreamingResult, { ok: false }> | undefined {
+  const stop = response.finishReason;
+  if (stop !== 'refusal' && stop !== 'schema_enforcement_failed') return undefined;
+  const common = {
+    ok: false as const,
+    status,
+    raw: { stop_reason: stop, stop_details: stopDetails ?? null },
+    tokens: { input: response.tokens.input, output: response.tokens.output },
+    discarded: { tokens: response.tokens, finishReason: stop, servedModel: response.servedModel },
+  };
+  if (stop === 'schema_enforcement_failed') {
+    return {
+      ...common,
+      errorType: 'retryable',
+      errorCode: 'schema_enforcement_failed',
+      message: `${model} stopped with "schema_enforcement_failed": its output did not match the schema, and the response is discarded`,
+      fallbackClass: 'quality',
+    };
+  }
+  const d = stopDetails && typeof stopDetails === 'object' ? (stopDetails as Record<string, unknown>) : {};
+  const category = d.category === null || d.category === undefined ? null : String(d.category);
+  const explanation = typeof d.explanation === 'string' ? d.explanation : null;
+  return {
+    ...common,
+    errorType: refusalWalks(category) ? 'retryable' : 'terminal',
+    errorCode: 'refusal',
+    message: `${model} declined the request (stop_reason "refusal", ${category === null ? 'no category' : `category "${category}"`})`,
+    fallbackClass: 'refusal',
+    refusal: { category, explanation },
+  };
+}
+
+/**
+ * alpha.146 (R3) — the 400s that are about ONE model's request rules, as
+ * https://platform.claude.com/docs/en/api/errors ("Common validation errors", read 2026-12-25) prints them; `line` is
+ * the line of the page's `.md` form that day. The request is good for another model, so the chain goes on. A match
+ * hides the 400 from the caller behind a fallback, so each pattern is the page's own first sentence, whole and from
+ * the start of the message, and nothing else matches: the ordinary validation errors stay `invalid_request`.
+ */
+export const MODEL_REJECTS_TEXTS: ReadonlyArray<{ kind: ModelRejectsKind; line: string; pattern: RegExp }> = Object.freeze([
+  { kind: 'assistant_prefill', line: '742, read 2026-12-25', pattern: /^This model does not support assistant message prefill\./ },
+  { kind: 'thinking_type', line: '764, read 2026-12-25', pattern: /^"thinking\.type\.enabled" is not supported for this model\./ },
+  { kind: 'thinking_type', line: '774, read 2026-12-25', pattern: /^adaptive thinking is not supported on this model(?:\.|$)/ },
+  // 784 and 792 (Claude Mythos Preview) share this sentence and differ in the advice after it.
+  { kind: 'thinking_type', line: '784 and 792, read 2026-12-25', pattern: /^"thinking\.type\.disabled" is not supported for this model\./ },
+  {
+    kind: 'effort_with_thinking_off',
+    line: '808, read 2026-12-25',
+    pattern: /^output_config\.effort '(?:low|medium|high|xhigh|max)' is not supported when thinking is disabled on this model\./,
+  },
+  { kind: 'thinking_type', line: '827, read 2026-12-25', pattern: /^"thinking\.type\.between_tools" is not supported for this model\./ },
+  { kind: 'forced_tool_choice', line: '837, read 2026-12-25', pattern: /^tool_choice: type "tool" and "any" are not supported for this model\./ },
+  // "the … message starts with: 'claude-opus-5-5' does not support tool types: computer_20251124." Any Claude id, any tool types.
+  { kind: 'tool_type', line: '851, read 2026-12-25', pattern: /^'claude-[a-z0-9.-]+' does not support tool types: [a-z0-9_]+(?:, [a-z0-9_]+)*\./ },
+  {
+    kind: 'data_retention',
+    line: '889, read 2026-12-25',
+    pattern: /^In order to access this model, your organization or workspace must have data retention enabled\./,
+  },
+]);
+export function modelRejectsKind(message: string | undefined): ModelRejectsKind | undefined {
+  return typeof message === 'string' ? MODEL_REJECTS_TEXTS.find((t) => t.pattern.test(message))?.kind : undefined;
 }
 
 export interface StreamingOptions {
@@ -137,14 +242,16 @@ function createStallGuard(external: AbortSignal | undefined, stallTimeoutMs: num
 
 export type StreamingResult =
   | { ok: true; status: number; response: NormalizedResponse }
-  | {
+  | ({
       ok: false;
       status: number;
       errorType: 'retryable' | 'terminal';
       errorCode: string;
       message: string;
       raw: unknown;
-    };
+      fallbackClass?: FallbackClass;
+      tokens?: { input: number; output: number; thinking?: number };
+    } & AnsweredFailure);
 
 // ─────────────────────────────────────────────────────────────────────────
 // ANTHROPIC streaming
@@ -207,6 +314,9 @@ export async function streamAnthropic(
   let cacheReadTokens: number | undefined;
   let cacheCreatedTokens: number | undefined;
   let stopReason: string | undefined;
+  // alpha.146 (R1) — "In a stream, `stop_reason` and `stop_details` arrive in the `delta` of the `message_delta`
+  // event." (Refusal responses, read 2026-12-25)
+  let stopDetails: unknown;
   // alpha.132 (R3b) — read where the wire puts it: `message_start` → `message.input_transformations`
   // (the page, read 2026-11-11T23:32Z, and observed on the wire 2026-11-12T00:19Z by
   // smoke-thinking-prefix.mjs gate C: event=message_start key=message.input_transformations, and in
@@ -280,10 +390,11 @@ export async function streamAnthropic(
 
       if (type === 'message_delta') {
         const p = payload as {
-          delta?: { stop_reason?: string };
+          delta?: { stop_reason?: string; stop_details?: unknown };
           usage?: { output_tokens?: number };
         };
         if (p.delta?.stop_reason) stopReason = p.delta.stop_reason;
+        if (p.delta?.stop_details) stopDetails = p.delta.stop_details;
         if (typeof p.usage?.output_tokens === 'number') outputTokens = p.usage.output_tokens;
         return;
       }
@@ -322,7 +433,8 @@ export async function streamAnthropic(
   if (ttftMs !== undefined) response.ttftMs = ttftMs;
   if (inputTransformations) response.inputTransformations = inputTransformations;
 
-  return { ok: true, status: res.status, response };
+  // alpha.146 (R1, R2) — the text already handed to `onChunk` cannot be taken back; everything else is withheld.
+  return failureOfStopReason(request.model, res.status, response, stopDetails) ?? { ok: true, status: res.status, response };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -974,6 +1086,10 @@ function classifyHttpError(status: number, body: unknown): StreamingResult {
     // alpha.132 (R3c) — the prefix-check 400, named and walkable (execute.ts classifies it the same way).
     if (isThinkingSignatureMessage(message))
       return { ok: false, status, errorType: 'retryable', errorCode: 'thinking_prefix_mismatch', message, raw: body };
+    // alpha.146 (R3) — a 400 about this one model, named and walkable (execute.ts classifies it the same way).
+    const modelRejects = modelRejectsKind(message);
+    if (modelRejects)
+      return { ok: false, status, errorType: 'retryable', errorCode: 'model_rejects_request', message, raw: body, modelRejects };
     return { ok: false, status, errorType: 'terminal', errorCode: 'invalid_request', message, raw: body };
   }
   return { ok: false, status, errorType: 'terminal', errorCode: 'unknown', message, raw: body };

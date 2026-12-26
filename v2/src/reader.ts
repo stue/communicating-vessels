@@ -85,8 +85,9 @@ export interface FilingReading {
    * USD for the SERVED attempt, priced by the function `record()` prices the
    * brain row with (`computeCostUsd`, alpha.130 R5): the request's tier, cache
    * reads at the cache-read price by the wire's meaning of `tokens.input`.
-   * Failed attempts on a fall-over are not included; cache writes are not
-   * priced (as on the row). (was: `estimateModelCostUsd` — list price at the
+   * Failed attempts on a fall-over are not included; a cache write on
+   * Anthropic's API is priced (alpha.144, as on the row; was: "cache writes are
+   * not priced", until alpha.146). (was: `estimateModelCostUsd` — list price at the
    * base tier, no cache reads — until alpha.130.)
    */
   costUsd: number;

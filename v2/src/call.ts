@@ -12,6 +12,9 @@
  * CompileResult.fallbackChain by re-running compile() with forceModel set on
  * each fallback target. Each fallback gets fresh cliffs + fresh lowering.
  * Hard cap at fallbackChain.length + 1 attempts. Terminal errors short-circuit.
+ * alpha.146: a refusal walks by its category (`refusalWalks`, streaming.ts) and
+ * never to the cross-provider tail call() adds itself; a schema stop and a 400
+ * about one model always.
  */
 
 import { parseJsonLoose } from './json-loose.js';
@@ -30,6 +33,7 @@ import type {
   ProviderOverrides,
   BestPracticeAdvisory,
   MutationApplied,
+  ModelRejectsKind,
   ChainModelEntry,
   NormalizedTokens,
   WalkedAttempt,
@@ -209,6 +213,8 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   // (2026-05-14): drop unreachable silently, surface only when chain empties.
   let unreachableFiltered: string[] | undefined;
   let targetsToTry: string[];
+  /** The target `ensureCrossProviderTail` added below: in no chain the caller named or compile resolved. */
+  let addedTail: string | undefined;
   // alpha.138 (R2) — provider-native blocks (`Message.parts`) are lowered
   // verbatim for whichever provider serves, so a call that carries them stays
   // on one provider unless the caller lifts the guard.
@@ -279,6 +285,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       });
       if (ensured.appended) {
         targetsToTry = ensured.chain;
+        addedTail = ensured.appended;
       }
     }
   }
@@ -434,6 +441,8 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   let lastErr: Extract<Validated, { ok: false }> | undefined;
   /** The attempt row `lastErr` was written as: the cut-answer columns go on the failure row only when the row is about it. */
   let lastErrAttempt: CallAttempt | undefined;
+  /** alpha.146 (R5) — the effort that attempt's request carried, for the same row (`effortForRow`). */
+  let lastErrEffort: string | null | undefined;
 
   // alpha.14: sticky 401-marker for the auth-walk pattern. When a provider
   // returns 401/403 (upstream revocation, malformed-but-truthy key, billing
@@ -498,8 +507,19 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     try { opts.onFailedAttempt?.(attempt); } catch { /* observer, not participant */ }
   };
 
+  /** alpha.146 (R1) — set when the added tail was left out because a model of this call had refused. */
+  let tailNotTried: string | undefined;
+
   for (let i = 0; i < targetsToTry.length; i++) {
     const targetModel = targetsToTry[i]!;
+
+    // alpha.146 (R1) — a refusal is the chosen provider's decision about the
+    // content, and kgauto does not on its own guess send a refused prompt to a
+    // provider the caller did not name. No attempt is written: it was not tried.
+    if (targetModel === addedTail && attempts.some((a) => a.errorCode === 'refusal')) {
+      tailNotTried = targetModel;
+      continue;
+    }
 
     // alpha.78 — the caller cancelled: stop the whole walk. Starting another
     // wire attempt now spends money on an answer nobody is waiting for.
@@ -554,11 +574,11 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     // would carry Anthropic-shaped blocks verbatim), so the leg strips them and
     // the result SAYS so. Producer = the compile target the conversation was
     // compiled for. alpha.125 — the producer → reader verdict is DATA
-    // (`THINKING_BLOCK_MATRIX` in request-shapes.ts), now with Claude Haiku 5.5
-    // on both sides: INTO haiku-5-5 from Opus 5 / Opus 5.5 / Sonnet 5.5 /
-    // Fable / Mythos strips (the API would drop them silently); FROM haiku-5-5
-    // into anything but Opus 5.5 / Sonnet 5.5 strips; Sonnet 5 / Opus 4.8 /
-    // Haiku 4.5 → haiku-5-5 keeps them.
+    // (`THINKING_BLOCK_MATRIX` in request-shapes.ts): between two Claude models
+    // it is the page's, from the table of model switches (alpha.145) or, toward
+    // Opus 5, Fable 5, Sonnet 5, Haiku 4.5 and earlier, from the table under
+    // "Earlier models" (alpha.146). (was: the Haiku 5.5 pairs spelled out here,
+    // until alpha.146.)
     let thinkingStripped = 0;
     if (targetModel !== initial.target) {
       let legHistory = ir.history;
@@ -890,7 +910,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
         // alpha.135 (migration 104) — on a fallback row the effort on the wire is the SERVING
         // compile's, not the initial one's (null = that request set none; the key is omitted).
         // The row's `selection` stays the initial compile's: it says why that model was picked.
-        effortSet: fellOver ? (effortSetOfRequest(activeCompile.request) ?? null) : undefined,
+        effortSet: effortForRow(activeCompile, overrideGate.overrides, fellOver),
         promptPreview: extractPromptPreview(ir),
         responsePreview: validated.response.text.slice(0, 200),
         cacheReadInputTokens: validated.response.tokens.cached,
@@ -1128,29 +1148,38 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       };
     }
 
+    // alpha.146 (R3) — the 400 names a shape kgauto's own tables should have withheld from this model: said on the
+    // attempt and on the row, so the fault is found.
+    const shapeNote = validated.modelRejects
+      ? unwithheldShapeNote(validated.modelRejects, activeCompile.request, overrideGate.overrides)
+      : undefined;
+    const failure = shapeNote ? { ...validated, message: `${validated.message} ${shapeNote}` } : validated;
     const failedAttempt: CallAttempt = {
       model: targetModel,
       status: validated.errorType,
       errorCode: validated.errorCode,
       message: retrySuppressionNote
-        ? validated.message + retrySuppressionNote
-        : validated.message,
+        ? failure.message + retrySuppressionNote
+        : failure.message,
       ...(servedByRetry ? { sameModelRetry: true } : {}),
       ...attemptClassOf(validated),
       ...takeStripTag(),
       ...cutAnswerOf(validated),
+      ...(validated.refusal ? { refusal: validated.refusal } : {}),
+      ...(validated.modelRejects ? { modelRejects: validated.modelRejects } : {}),
     };
     pushAttempt(failedAttempt, { reached: validated.notSent !== true, tokens: validated.tokens });
-    lastErr = validated;
+    lastErr = failure;
     lastErrAttempt = failedAttempt;
+    lastErrEffort = effortForRow(activeCompile, overrideGate.overrides, targetModel !== initial.target);
 
     if (validated.errorType === 'terminal' || opts.noFallback) {
       // alpha.14: auth-401/403 is terminal for THIS MODEL but not for the
       // call — the chain may have a non-same-provider target that the
       // operator wants reached. Mark provider failed + continue walking.
-      // Other terminals (400 invalid_request, compile_error) still
-      // short-circuit because they signal a request-level problem that
-      // walking the chain won't fix.
+      // Other terminals (400 invalid_request, compile_error, a refusal of a
+      // category that is not walked) still short-circuit because they signal
+      // a request-level problem that walking the chain won't fix.
       // alpha.77 extends the walk to billing exhaustion: like a dead key,
       // it is terminal for the PROVIDER but not for the call — the request
       // would succeed verbatim on any funded provider in the chain (PB's
@@ -1230,7 +1259,10 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     // row fills from the same response (finish_reason, served_model, the two cache counts, empty_response;
     // not route_host, response_preview or tools_called), and only when the row is about that attempt: an
     // attempt after it that wrote no `lastErr` (the `aborted` skip) leaves the row's model on another id.
-    ...(lastAttempted !== undefined && lastAttempted === lastErrAttempt ? cutAnswerRecordOf(lastErr) : {}),
+    // alpha.146 — so does a refusal and a schema stop: `finish_reason` holds the provider's stop reason.
+    ...(lastAttempted !== undefined && lastAttempted === lastErrAttempt
+      ? { ...cutAnswerRecordOf(lastErr), effortSet: lastErrEffort }
+      : {}),
     latencyMs,
     success: false,
     errorType: lastErr?.errorCode,
@@ -1264,12 +1296,18 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     partsWithheld.length > 0
       ? ` (also withheld, the messages carry native parts: [${partsWithheld.join(', ')}])`
       : '';
+  const tailNote = tailNotTried
+    ? ` (the cross-provider tail kgauto adds, ${tailNotTried}, is not tried for a refusal: name a model of another provider in the chain to have a refused request sent there)`
+    : '';
   throw new CallError(
-    `call(): all attempts failed${lastErr ? ` — ${lastErr.errorCode}: ${lastErr.message}` : ''}${filteredNote}${blockedNote}${partsNote}`,
+    `call(): all attempts failed${lastErr ? ` — ${lastErr.errorCode}: ${lastErr.message}` : ''}${filteredNote}${blockedNote}${partsNote}${tailNote}`,
     attempts,
     lastErr?.status,
     lastErr?.errorCode,
     callMutations,
+    // alpha.146 (R1) — the last refusal of the call, whatever failed after it: a caller that retries on `rate_limit`
+    // has to see that a model already refused this request.
+    [...attempts].reverse().find((a) => a.refusal)?.refusal,
   );
 }
 
@@ -1304,6 +1342,47 @@ function composeAttemptSignal(
     s.addEventListener('abort', () => ctl.abort(s.reason), { once: true });
   }
   return ctl.signal;
+}
+
+/**
+ * alpha.146 (R5) — the `effort_set` of the row about one leg: the level on the request as it was sent, a caller's
+ * `providerOverrides` included on Anthropic; `null` where that request set none. Undefined where the registered
+ * compile's value stands (the first target, on another provider), as before alpha.146.
+ */
+function effortForRow(leg: CompileResult, overrides: ProviderOverrides | undefined, otherModel: boolean): string | null | undefined {
+  if (leg.request.provider === 'anthropic') return effortSetOfRequest(applyOverrides(leg.request, overrides)) ?? null;
+  return otherModel ? (effortSetOfRequest(leg.request) ?? null) : undefined;
+}
+
+/**
+ * The request fields that hold each rejected shape on a request as sent, none where it does not carry the shape. The
+ * two kinds with no entry are not a shape kgauto withholds.
+ */
+const REJECTED_SHAPE_FIELDS: Partial<Record<ModelRejectsKind, (sent: Record<string, unknown>) => string[]>> = {
+  thinking_type: (s) => (s.thinking !== undefined ? ['thinking'] : []),
+  effort_with_thinking_off: (s) => (s.thinking !== undefined ? ['thinking', ...(s.output_config !== undefined ? ['output_config'] : [])] : []),
+  forced_tool_choice: (s) => (['any', 'tool'].includes(String((s.tool_choice as { type?: unknown } | undefined)?.type)) ? ['tool_choice'] : []),
+  assistant_prefill: (s) => ((s.messages as Array<{ role?: unknown }> | undefined)?.at(-1)?.role === 'assistant' ? ['messages'] : []),
+};
+
+/**
+ * alpha.146 (R3) — what a `model_rejects_request` attempt adds to the provider's sentence when the shape is one
+ * kgauto's tables withhold from a model that rejects it (`lowering.rejects`, `THINKING_TYPES_REJECTED`,
+ * `lowering.thinkingOff`): it went out, so the table is wrong for this model. Says who put it there. Undefined where
+ * the request does not carry the shape.
+ */
+function unwithheldShapeNote(
+  kind: ModelRejectsKind,
+  request: CompiledRequest,
+  overrides: ProviderOverrides | undefined,
+): string | undefined {
+  const carried = REJECTED_SHAPE_FIELDS[kind]?.(applyOverrides(request, overrides) as unknown as Record<string, unknown>) ?? [];
+  if (carried.length === 0) return undefined;
+  const layer = overrides?.anthropic as Record<string, unknown> | undefined;
+  const byCaller = carried.some((f) => layer?.[f] !== undefined);
+  return byCaller
+    ? `[kgauto: \`${carried.join('`, `')}\` came from your providerOverrides, and kgauto's table for this model did not withhold it]`
+    : `[kgauto: \`${carried.join('`, `')}\` left as kgauto lowered it, and its table for this model should have withheld it: a fault in kgauto, not in your request]`;
 }
 
 /**
@@ -1979,15 +2058,17 @@ function walkedAttemptOf(
   return entry;
 }
 /**
- * alpha.66 — the two structured-output contract-violation codes that qualify
- * for the one-shot same-model retry. Deliberately NOT every retryable error:
+ * alpha.66 — the structured-output contract-violation codes that qualify for
+ * the one-shot same-model retry (alpha.146: `schema_enforcement_failed` among
+ * them; the provider says to retry it "a limited number of times"). Deliberately NOT every retryable error:
  * 429s/5xxs already have provider-level semantics (walking is right), and a
  * same-model retry on a rate limit would burn the quota window further.
  */
 function isStructuredContractViolation(code: string | undefined): boolean {
   return (
     code === 'max_tokens_on_structured_output' ||
-    code === 'structured_output_parse_failed'
+    code === 'structured_output_parse_failed' ||
+    code === 'schema_enforcement_failed'
   );
 }
 
@@ -2010,32 +2091,41 @@ type Validated =
   | { ok: true; response: NormalizedResponse }
   | (Extract<ExecuteResult, { ok: false }> & { truncatedText?: string; cutAnswer?: NormalizedResponse });
 
-/** alpha.138 (R1) — the cut text, what it was billed and who served it, for the attempt row, only on a failure that carries them. */
+/**
+ * alpha.138 (R1) — the cut text, what it was billed and who served it, for the attempt row, only on a failure that
+ * carries them. alpha.146 — a refusal's reported usage and who served it, never its text.
+ */
 function cutAnswerOf(v: Validated): Pick<CallAttempt, 'truncatedText' | 'tokens' | 'servedModel'> {
-  if (v.ok || typeof v.truncatedText !== 'string') return {};
-  const answer = v.cutAnswer;
+  if (v.ok) return {};
+  const refused = v.refusal !== undefined;
+  if (!refused && typeof v.truncatedText !== 'string') return {};
+  const answer = refused ? v.discarded : v.cutAnswer;
   return {
-    truncatedText: v.truncatedText,
+    ...(refused ? {} : { truncatedText: v.truncatedText }),
     ...(answer ? { tokens: billedTokensOf(answer.tokens) } : {}),
     ...(answer?.servedModel === undefined ? {} : { servedModel: answer.servedModel }),
   };
 }
 
 /**
- * What the failure row of a text answer cut at the cap carries beyond any other failure row: the
+ * What the failure row of a text answer cut at the cap, of a refusal or of a schema stop (alpha.146:
+ * a 200 that reports its usage) carries beyond any other failure row: the
  * columns the success row fills from the same response. The cache-read count is also what prices the
  * row right (without it a cached prompt is priced at the full input price). Nothing for any other
- * failure: its row is written as before.
+ * failure: its row is written as before. A refusal reports its usage whether or not it is billed, and no
+ * field says which (some before any output are not: Refusals and fallback pricing, read 2026-12-25), so
+ * the cost computed from its row can be above the bill.
  */
 function cutAnswerRecordOf(
   v: Extract<Validated, { ok: false }> | undefined,
 ): Pick<RecordInput, 'servedModel' | 'finishReason' | 'emptyResponse' | 'cacheReadInputTokens' | 'cacheCreationInputTokens'> {
-  const answer = v?.cutAnswer;
+  const answer = v?.cutAnswer ?? v?.discarded;
   if (!answer) return {};
   return {
     servedModel: answer.servedModel,
     finishReason: answer.finishReason,
-    emptyResponse: answerTokens(answer.tokens) === 0,
+    // A discarded answer is not an empty one, whatever the model had written.
+    emptyResponse: v?.cutAnswer !== undefined && answerTokens(answer.tokens) === 0,
     cacheReadInputTokens: answer.tokens.cached,
     cacheCreationInputTokens: answer.tokens.cacheCreated,
   };
@@ -2188,6 +2278,8 @@ function callerCapCancelsRaise(
  *   - errorCode === 'rate_limit_429'                 → 'rate_limit'
  *   - errorCode === 'max_tokens_on_structured_output' → 'cliff'
  *   - errorCode === 'structured_output_parse_failed'  → 'cliff'
+ *   - errorCode === 'schema_enforcement_failed' (alpha.146) → 'cliff'
+ *   - errorCode === 'refusal', 'model_rejects_request' (alpha.146) → 'provider_error'
  *   - errorCode === 'cost_cap_exceeded' (alpha.10+)   → 'cost_cap'
  *   - errorCode === 'auth' or 'auth_inferred' (alpha.14) → 'provider_auth_failed'
  *   - errorCode === 'billing_exhausted[_inferred]' (alpha.77) → 'provider_billing_exhausted'
@@ -2264,6 +2356,12 @@ export function attemptFailureInWords(a: Pick<CallAttempt, 'errorCode'>): { verb
       return { verb: 'was skipped', why: PARTS_WITHHELD_WHY };
     case 'structured_output_parse_failed':
       return { verb: 'failed', why: 'its answer was not valid JSON' };
+    case 'schema_enforcement_failed':
+      return { verb: 'failed', why: 'its output did not match the schema' };
+    case 'refusal':
+      return { verb: 'failed', why: 'it declined the request' };
+    case 'model_rejects_request':
+      return { verb: 'failed', why: 'the provider does not take this request for that model' };
     case 'empty_response':
       return { verb: 'failed', why: 'it returned an empty answer' };
     case 'thinking_prefix_mismatch':
@@ -2438,6 +2536,7 @@ export function isDecisionOnlyMutation(m: Pick<MutationApplied, 'id' | 'passName
   if (m.id.startsWith('strategy-promotion-applied-')) return true; // its rewrite is a `translator:` entry
   if (m.id.startsWith('best_effort_profile_')) return true;
   if (m.id.startsWith('native-parts-withheld-from-')) return true; // alpha.138 (R2): the chain, not the request
+  if (m.id.startsWith('effort-not-sent-')) return true; // alpha.146 (R5)
   return [
     'stable-prefix-passes-withheld',
     'cliff-withheld-unevidenced',
@@ -2588,12 +2687,14 @@ export function buildCallSummary(x: CallSummaryInput): string {
   const offSdk = nameAll((m) => m.id === 'thinking-off-withheld-sdk');
   const offSet = nameAll((m) => m.id === 'thinking-off-set-disabled');
   const effortLow = nameAll((m) => m.id === 'effort-low-set');
+  // alpha.146 (R5) — the adapter set the caller's declared level in place of 'low'.
+  const effortDeclared = nameAll((m) => m.id === 'effort-declared-set');
   const offWithheld = nameAll((m) => m.id.startsWith('thinking-off-withheld-') && m.id !== 'thinking-off-withheld-sdk');
   if (offSdk.length > 0) {
     nameAll((m) => m.id === 'cliff-thinking-zero');
     // Ruling 19 — ruling 15's verb: the adapter sets, the installed SDK sends. (was: "kept the thinking on;
     // sent effort low (the installed SDK cannot send between_tools)", until ruling 19.)
-    changes.push('kept the thinking on; set effort low for the AI SDK (the installed SDK decides what reaches the wire; it cannot send between_tools)');
+    changes.push(`kept the thinking on; set ${effortDeclared.length > 0 ? 'the effort you declared' : 'effort low'} for the AI SDK (the installed SDK decides what reaches the wire; it cannot send between_tools)`);
   } else if (offSet.length > 0) {
     nameAll((m) => m.id === 'cliff-thinking-zero');
     // 2026-11-27 filing, R9 (Amendment A2) — the line that sends it (compile-aisdk.ts AISDK_ANTHROPIC_OFF_SWITCH_LINE).
@@ -2601,7 +2702,9 @@ export function buildCallSummary(x: CallSummaryInput): string {
     // then "… @ai-sdk/anthropic 4.0 and later sends the switch; 3.x validates it and does not, and the model may still think
     // at effort low …", until fix pass 2.)
     changes.push(
-      'set thinking: disabled and effort low for the AI SDK — @ai-sdk/anthropic 4.0.107 sends the switch; 3.0.79 validates it and does not, and Claude Haiku 5.5 may still think at effort low (2 of 12 reads on 2026-11-23)',
+      effortDeclared.length > 0
+        ? 'set thinking: disabled and the effort you declared for the AI SDK — @ai-sdk/anthropic 4.0.107 sends the switch; 3.0.79 validates it and does not'
+        : 'set thinking: disabled and effort low for the AI SDK — @ai-sdk/anthropic 4.0.107 sends the switch; 3.0.79 validates it and does not, and Claude Haiku 5.5 may still think at effort low (2 of 12 reads on 2026-11-23)',
     );
   } else if (effortLow.length > 0) {
     changes.push('set effort low for the AI SDK');
@@ -2629,6 +2732,7 @@ export function buildCallSummary(x: CallSummaryInput): string {
         : 'kept the thinking on: the conversation carries thinking blocks that must stay bound',
     );
   }
+  if (nameAll((m) => m.id.startsWith('effort-not-sent-')).length > 0) notesExtra.push('did not send the effort you declared');
   if (nameAll((m) => m.id === 'cliff-terse').length > 0) changes.push('asked for a short answer');
   const marks = countCacheMarks(x.compile.request);
   if (marks > 0) changes.push(`placed ${plural(marks, 'cache mark')}`);
@@ -2669,6 +2773,7 @@ function normalizeFallbackReason(
   if (
     code === 'max_tokens_on_structured_output' ||
     code === 'structured_output_parse_failed' ||
+    code === 'schema_enforcement_failed' || // alpha.146 (R2)
     code === 'max_tokens_on_text_output' // alpha.138 (R1)
   ) {
     return 'cliff';

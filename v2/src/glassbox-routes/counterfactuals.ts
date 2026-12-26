@@ -17,7 +17,9 @@
  *        intentional.)
  *      - Skip if profile missing.
  *      - Compute estimated cost at the OBSERVED token counts:
- *          non_cached_in = tokensIn - cacheReadInputTokens
+ *          non_cached_in = tokensIn - cacheReadInputTokens, or tokensIn itself
+ *            where an Anthropic model served, whose count leaves the reads out
+ *            (was: subtracted there too, until alpha.146)
  *          cost = (non_cached_in / 1e6) * profile.costInputPer1m
  *               + (cacheable_in   / 1e6) * profile.costInputPer1m
  *                                       * profile.lowering.cache.discount
@@ -37,7 +39,7 @@
 
 import type { IntentArchetypeName } from '../dialect.js';
 import { getDefaultFallbackChain } from '../fallback.js';
-import { tryGetProfile } from '../profiles.js';
+import { inferProviderFromId, tryGetProfile } from '../profiles.js';
 import type { TraceCounterfactual } from './types.js';
 
 /**
@@ -57,6 +59,7 @@ export interface ComputeCounterfactualsArgs {
   servedModel: string;
   servedCostUsd: number;
   archetype: string;
+  /** As the served model's provider counts it (`tokens_in` on the row): on Anthropic, without the cache reads. */
   tokensIn: number;
   tokensOut: number;
   /** Defaults to 0 when caller doesn't know. */
@@ -72,11 +75,14 @@ export function computeCounterfactuals(
     servedModel,
     servedCostUsd,
     archetype,
-    tokensIn,
     tokensOut,
     cacheReadInputTokens = 0,
     toolOrchestration,
   } = args;
+  // alpha.146 (R8) — the input with its cache reads, whoever counted it: `computeCostUsd` reads an Anthropic `tokens_in` as
+  // already without the cache reads (alpha.129), so the other model's input is that count plus the reads.
+  const servedProvider = tryGetProfile(servedModel)?.provider ?? inferProviderFromId(servedModel);
+  const tokensIn = servedProvider === 'anthropic' ? args.tokensIn + cacheReadInputTokens : args.tokensIn;
 
   // Guards. Token counts of zero → no observed shape to estimate against.
   // Served cost of zero → no baseline to beat.
@@ -151,6 +157,7 @@ export function computeCounterfactuals(
 
 interface EstimateArgs {
   profile: NonNullable<ReturnType<typeof tryGetProfile>>;
+  /** The input, cache reads included; cache writes are not in it. */
   tokensIn: number;
   tokensOut: number;
   cacheReadInputTokens: number;

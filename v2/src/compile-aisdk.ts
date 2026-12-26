@@ -41,6 +41,7 @@ import type {
   CompileResult,
   SystemModelMessage,
   BestPracticeAdvisory,
+  EffortLevel,
   MutationApplied,
 } from './ir.js';
 
@@ -103,6 +104,9 @@ export interface CompileForAISDKv6Result {
    *   version's schema has no `between_tools`, and `parseProviderOptions`
    *   throws `InvalidArgumentError: invalid anthropic provider options` on it
    *   (measured 2026-11-15 with a fake fetch through `generateText`, ai 6.0.191).
+   *   alpha.146 (R5) — `effort` is the level the caller declared
+   *   (`constraints.effort`), with or without the off-switch, wherever the lowered
+   *   request carries it; the short-output path's `low` stands only where none was.
    *   The adapter's mutation ids say what it SETS (`thinking-off-set-disabled`,
    *   `effort-low-set`, `thinking-off-withheld-sdk`), never "sent" (Amendment B 15).
    *
@@ -284,11 +288,14 @@ function deriveProviderOptions(
     // alpha.134 (R2) — read from the lowered request (declares ⇒ emits): the
     // off-switch is there only when the short-output rule fired and was not withheld.
     const type = (req.thinking as { type?: string } | undefined)?.type;
-    if (type === 'disabled' || type === 'between_tools') {
+    const off = type === 'disabled' || type === 'between_tools';
+    // alpha.146 (R5) — the declared level, read the same way; it takes the place of the short-output rule's 'low'.
+    const effort = declaredEffortOf(result) ?? (off ? 'low' : undefined);
+    if (effort) {
       out.anthropic = {
         ...(out.anthropic ?? {}),
         ...(type === 'disabled' ? { thinking: { type } } : {}),
-        effort: 'low',
+        effort,
       };
     }
   }
@@ -305,6 +312,11 @@ function deriveProviderOptions(
     out.openai = { reasoningEffort: 'none' };
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** alpha.146 (R5) — the effort the lowered Anthropic request carries: only ever the caller's declared one. */
+function declaredEffortOf(result: CompileResult): EffortLevel | undefined {
+  return result.request.provider === 'anthropic' ? result.request.output_config?.effort : undefined;
 }
 
 /**
@@ -327,6 +339,8 @@ function deriveProviderOptions(
  * to the request kgauto hands over). The returned compile is what
  * registerCompile records, so the brain row says what the adapter handed over.
  * `raw.request` stays the plain-fetch lowering.
+ * alpha.146 (R5) — with a declared effort, `effort-declared-set` stands in place
+ * of `effort-low-set` and names the level.
  * (was: `thinking-off-sent-disabled` kept and `effort-low-sent`, until Amendment B.)
  */
 /**
@@ -346,12 +360,21 @@ function adaptOffSwitchMutations(result: CompileResult): CompileResult {
   if (result.provider !== 'anthropic') return result;
   const type = (result.request as { thinking?: { type?: string } }).thinking?.type;
   if (type !== 'disabled' && type !== 'between_tools') return result;
-  const effortLow: MutationApplied = {
-    id: 'effort-low-set',
-    source: 'cliff_guard',
-    passName: 'compile_for_aisdk',
-    description: `${result.target}: set providerOptions.anthropic.effort 'low' (the SDK sends it as output_config.effort), because the short-output rule fired.`,
-  };
+  const declared = declaredEffortOf(result);
+  const level = declared ?? 'low';
+  const effortSet: MutationApplied = declared
+    ? {
+        id: 'effort-declared-set',
+        source: 'cliff_guard',
+        passName: 'compile_for_aisdk',
+        description: `${result.target}: set providerOptions.anthropic.effort '${declared}' (the SDK sends it as output_config.effort), the level constraints.effort declares, in place of the 'low' the short-output rule sets.`,
+      }
+    : {
+        id: 'effort-low-set',
+        source: 'cliff_guard',
+        passName: 'compile_for_aisdk',
+        description: `${result.target}: set providerOptions.anthropic.effort 'low' (the SDK sends it as output_config.effort), because the short-output rule fired.`,
+      };
   const out: MutationApplied[] = [];
   for (const m of result.mutationsApplied) {
     if (m.id === 'thinking-off-sent-between_tools') {
@@ -361,9 +384,9 @@ function adaptOffSwitchMutations(result: CompileResult): CompileResult {
         passName: 'compile_for_aisdk',
         description:
           `${result.target}: thinking { type: 'between_tools' } NOT set — @ai-sdk/anthropic 3.0.79's providerOptions schema has no between_tools ` +
-          `and throws on it, so the adapter sets effort 'low' alone. Thinking stays on (adaptive).`,
+          `and throws on it, so the adapter sets effort '${level}' alone. Thinking stays on (adaptive).`,
       });
-      out.push(effortLow);
+      out.push(effortSet);
     } else if (m.id === 'thinking-off-sent-disabled') {
       out.push({
         id: 'thinking-off-set-disabled',
@@ -374,9 +397,11 @@ function adaptOffSwitchMutations(result: CompileResult): CompileResult {
         // reaches the wire is the installed SDK's: @ai-sdk/anthropic 3.0.79 drops it (isThinking covers enabled /
         // adaptive only).", until R9; then "… @ai-sdk/anthropic 4.0 and later sends the switch; 3.x validates it and
         // does not, and the model may still think at effort low …", until fix pass 2.)
-        description: `${result.target}: set thinking: disabled and effort low for the AI SDK — @ai-sdk/anthropic 4.0.107 sends the switch; 3.0.79 validates it and does not, and Claude Haiku 5.5 may still think at effort low (2 of 12 reads on 2026-11-23).`,
+        description:
+          `${result.target}: set thinking: disabled and effort ${level} for the AI SDK — @ai-sdk/anthropic 4.0.107 sends the switch; 3.0.79 validates it and does not, ` +
+          (declared ? 'so the model may still think.' : 'and Claude Haiku 5.5 may still think at effort low (2 of 12 reads on 2026-11-23).'),
       });
-      out.push(effortLow);
+      out.push(effortSet);
     } else {
       out.push(m);
     }

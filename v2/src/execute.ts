@@ -25,6 +25,9 @@ import {
   isBillingExhaustedBody,
   isThinkingSignatureMessage,
   classifyFallback,
+  failureOfStopReason,
+  modelRejectsKind,
+  type AnsweredFailure,
   type FallbackClass,
   streamAnthropic,
   streamOpenAILike,
@@ -68,7 +71,7 @@ export interface ExecuteOk {
   response: NormalizedResponse;
 }
 
-export interface ExecuteErr {
+export interface ExecuteErr extends AnsweredFailure {
   ok: false;
   status: number;
   errorType: 'retryable' | 'terminal';
@@ -81,7 +84,8 @@ export interface ExecuteErr {
   quotaId?: string;
   /**
    * alpha.66 — real token usage when the failure is a SYNTHESIZED
-   * structured-output contract violation (the provider returned 200 with
+   * structured-output contract violation, or (alpha.146) an Anthropic 200 whose
+   * stop reason is `refusal` or `schema_enforcement_failed` (the provider returned 200 with
    * usage; the response just violated the contract). Absent on transport-
    * level failures (4xx/5xx/network) where no usage exists. Lets the
    * brain's failure rows carry true `tokens_in` for the cliff class —
@@ -197,7 +201,10 @@ async function executeAnthropic(
   }
 
   if (!res.ok) return classifyHttpError(res.status, json);
-  return { ok: true, status: res.status, response: normalizeAnthropic(json) };
+  const response = normalizeAnthropic(json);
+  // alpha.146 (R1, R2) — a refusal and a schema stop arrive as a 200 and are not an answer.
+  const stopDetails = (json as { stop_details?: unknown } | null)?.stop_details;
+  return failureOfStopReason(request.model, res.status, response, stopDetails) ?? { ok: true, status: res.status, response };
 }
 
 function normalizeAnthropic(raw: unknown): NormalizedResponse {
@@ -551,7 +558,12 @@ export function applyOverrides(request: CompiledRequest, overrides?: ProviderOve
   if (!overrides) return request;
   const layer = overrides[request.provider];
   if (!layer) return request;
-  const merged = { ...request, ...layer } as CompiledRequest;
+  let merged = { ...request, ...layer } as CompiledRequest;
+  // alpha.146 (R5) — `output_config` is merged a level down on Anthropic: a caller's `format` keeps the declared
+  // effort beside it, and a caller's `effort` wins.
+  if (request.provider === 'anthropic' && request.output_config && layer.output_config && typeof layer.output_config === 'object') {
+    merged = { ...merged, output_config: { ...request.output_config, ...layer.output_config } } as CompiledRequest;
+  }
   // alpha.132 (R3a) — `thinking` is merged, not replaced, on Anthropic: an
   // adaptive override keeps kgauto's block_binding; an override that sets its
   // own block_binding (or another type) wins whole (mergeThinkingOverride).
@@ -602,19 +614,20 @@ export function callerOutputCap(request: CompiledRequest, overrides?: ProviderOv
 /**
  * alpha.131 (R4) — one rule for every stream call site. `streaming.ts` keeps its own
  * `classifyHttpError` (for direct callers of the helpers), which has no "no longer available"
- * branch and no `classifyFallback`; so a stream result carrying an HTTP error — `!ok`, a real
- * status (> 0) and the error body (`raw` non-null) — is classified HERE, by the classifier the
+ * branch and no `classifyFallback`; so a stream result carrying an HTTP error — `!ok`, an
+ * error status and the error body (`raw` non-null) — is classified HERE, by the classifier the
  * single-shot path uses, and a streamed delisting walks the chain as a single-shot one does.
- * Anything else (a thrown fetch, a stall, an abort: status 0, raw null; or a success) is returned
+ * Anything else (a thrown fetch, a stall, an abort: status 0, raw null; a 200) is returned
  * as the stream said it. (was: the Google path only, alpha.130; the Anthropic, OpenAI, DeepSeek
  * and OpenAI-compatible stream paths returned the stream's own verdict, until alpha.131.)
  * Either term alone decides today — every status-0 return in `streaming.ts` carries `raw: null` —
- * so `status > 0` and `raw !== null` are redundant with each other, and both are kept as the stated
+ * so the status and `raw !== null` are redundant with each other, and both are kept as the stated
  * contract (a helper that one day returns a body with no status, or a status with no body, is not
- * re-classified on half the evidence).
+ * re-classified on half the evidence). alpha.146 — an HTTP error is a status of 400 or more: a refusal and a
+ * schema stop are failures of a 200, already named by the stream helper. (was: `status > 0`, until alpha.146.)
  */
 function reclassifyStreamed(streamed: ExecuteResult): ExecuteResult {
-  if (!streamed.ok && streamed.status > 0 && streamed.raw !== null) {
+  if (!streamed.ok && streamed.status >= 400 && streamed.raw !== null) {
     return classifyHttpError(streamed.status, streamed.raw);
   }
   return streamed;
@@ -643,6 +656,11 @@ function classifyHttpErrorInner(status: number, body: unknown, message: string):
   // then walks the chain as for any other failure.
   if (status === 400 && isThinkingSignatureMessage(message)) {
     return { ok: false, status, errorType: 'retryable', errorCode: 'thinking_prefix_mismatch', message, raw: body };
+  }
+  // alpha.146 (R3) — a 400 about this one model's request rules: the model is out for the call, the chain goes on.
+  const modelRejects = status === 400 ? modelRejectsKind(message) : undefined;
+  if (modelRejects) {
+    return { ok: false, status, errorType: 'retryable', errorCode: 'model_rejects_request', message, raw: body, modelRejects };
   }
   // 429: rate limit — retryable
   if (status === 429) {

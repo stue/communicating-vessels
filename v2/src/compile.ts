@@ -634,6 +634,23 @@ export function compile(ir: PromptIR, opts: CompileOptions = {}): CompileResult 
     }
   }
 
+  // alpha.146 (R5) — a declared effort that did not go out, said: which level, and why.
+  const effortNotSent = lowered.diagnostics.effortNotSent;
+  if (effortNotSent) {
+    const why = {
+      'above-max': `it is above the highest level the model takes${'max' in effortNotSent ? ` (${effortNotSent.max})` : ''}, and kgauto does not lower it to fit`,
+      'no-profile-setting': 'its profile holds no effort setting (lowering.effort)',
+      'unknown-level': 'it is not a level the model knows (low, medium, high, xhigh, max)',
+      'gateway-route': 'the OpenRouter route carries no effort',
+    }[effortNotSent.why];
+    accumulatedMutations.push({
+      id: `effort-not-sent-${effortNotSent.why}`,
+      source: 'request_shape',
+      passName: 'lower',
+      description: `${profile.id}: the declared effort '${effortNotSent.level}' (constraints.effort) was NOT sent: ${why}. The model's own default applies.`,
+    });
+  }
+
   // ── Pass 8: validate fits ──
   // (Already done in scoring; re-check after cliffs may have trimmed tools.)
   validateFinalFit(workingIR, profile, inputTokens);
