@@ -285,8 +285,15 @@ export interface LoweringSpec {
    * level a caller declares (`constraints.effort`, alpha.146), up to `max`; with
    * none declared it sends no effort, except `low` on the adapter's short-output
    * path (R2). (was: "kgauto sends no effort on the plain-fetch wire", until alpha.146.)
+   * `levels` (alpha.147): the levels the model takes, where they are not every
+   * level up to `max`. Absent, every level up to `max` is taken.
    */
-  effort?: { field: 'output_config.effort'; default: 'low' | 'medium' | 'high'; max: 'high' | 'xhigh' | 'max' };
+  effort?: {
+    field: 'output_config.effort';
+    default: 'low' | 'medium' | 'high';
+    max: 'high' | 'xhigh' | 'max';
+    levels?: readonly EffortLevel[];
+  };
 }
 
 /** alpha.134 — effort levels in the effort page's order ("low", "medium", "high", "xhigh", "max"). */
@@ -1164,7 +1171,11 @@ const PROFILES_RAW: ModelProfile[] = [
     // and later models". The model's own page (read 06:12:04Z) places it in that class:
     // Claude Opus 4.8 (overview: "Model ID: `claude-opus-4-8`", "**Legacy.** Released May 28, 2026.").
     // (was: `lowering: ANTHROPIC_LOWERING_BASE`, no rejects, until alpha.133.)
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'] },
+    // alpha.147 (R6) — effort: https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-26: `claude-opus-4-8` is among `supportedModels`; "Every other
+    // model that supports effort defaults to `high`"; "Claude 4.7 and later models support both levels" (`max` and `xhigh`).
+    // Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at `medium`, `xhigh` and `max`.
+    // `verifiedAgainstDocs` is not moved: prices and limits were not read.
+    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
     recovery: [
       {
         signal: 'rate_limit',
@@ -1557,7 +1568,11 @@ const PROFILES_RAW: ModelProfile[] = [
     // and later models". The model's own page (read 06:12:04Z) places it in that class:
     // Claude Opus 4.7 (overview: "Model ID: `claude-opus-4-7`", "**Legacy.** Released April 16, 2026.").
     // (was: `lowering: ANTHROPIC_LOWERING_BASE`, no rejects, until alpha.133.)
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'] },
+    // alpha.147 (R6) — effort: https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-26: `claude-opus-4-7` is among `supportedModels`; "Every other
+    // model that supports effort defaults to `high`"; "Claude 4.7 and later models support both levels" (`max` and `xhigh`).
+    // Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at `medium`, `xhigh` and `max`.
+    // `verifiedAgainstDocs` is not moved: prices and limits were not read.
+    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
     recovery: [
       {
         signal: 'rate_limit',
@@ -1624,7 +1639,16 @@ const PROFILES_RAW: ModelProfile[] = [
     // and later models". The model's own page (read 06:12:04Z) places it in that class:
     // Claude Opus 4.6 (overview: "Model ID: `claude-opus-4-6`", "**Legacy.** Released February 5, 2026.").
     // (was: `lowering: ANTHROPIC_LOWERING_BASE`, no rejects, until alpha.133.)
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'] },
+    // alpha.147 (R6) — effort: https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-26: `claude-opus-4-6` is among `supportedModels`; "Every other
+    // model that supports effort defaults to `high`"; and "The only other models that support `max` are Claude Mythos Preview,
+    // Claude Opus 4.6, and Claude Sonnet 4.6. They don't support `xhigh`." Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at
+    // `medium` and `max`; at `xhigh` a 400, "This model does not support effort level 'xhigh'. Supported levels: high, low, max, medium."
+    // `verifiedAgainstDocs` is not moved: prices and limits were not read.
+    lowering: {
+      ...ANTHROPIC_LOWERING_BASE,
+      rejects: ['assistant_prefill'],
+      effort: { field: 'output_config.effort', default: 'high', max: 'max', levels: ['low', 'medium', 'high', 'max'] },
+    },
     recovery: [
       {
         signal: 'rate_limit',
@@ -1690,7 +1714,16 @@ const PROFILES_RAW: ModelProfile[] = [
     // and later models". The model's own page (read 06:12:04Z) places it in that class:
     // Claude Sonnet 4.6 (overview: "Model ID: `claude-sonnet-4-6`", "**Legacy.** Released February 17, 2026.").
     // (was: `lowering: ANTHROPIC_LOWERING_BASE`, no rejects, until alpha.133.)
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'] },
+    // alpha.147 (R6) — effort: https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-26: `claude-sonnet-4-6` is among `supportedModels`; "Every other
+    // model that supports effort defaults to `high`"; and "The only other models that support `max` are Claude Mythos Preview,
+    // Claude Opus 4.6, and Claude Sonnet 4.6. They don't support `xhigh`." Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at
+    // `medium` and `max`; at `xhigh` a 400, "This model does not support effort level 'xhigh'. Supported levels: high, low, max, medium."
+    // `verifiedAgainstDocs` is not moved: prices and limits were not read.
+    lowering: {
+      ...ANTHROPIC_LOWERING_BASE,
+      rejects: ['assistant_prefill'],
+      effort: { field: 'output_config.effort', default: 'high', max: 'max', levels: ['low', 'medium', 'high', 'max'] },
+    },
     recovery: [
       { signal: 'rate_limit', action: 'escalate', reason: '429 — escalate' },
       { signal: 'model_not_found', action: 'escalate', reason: 'Deprecated — escalate (L-061)' },

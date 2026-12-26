@@ -18,8 +18,9 @@
  *      - Skip if profile missing.
  *      - Compute estimated cost at the OBSERVED token counts:
  *          non_cached_in = tokensIn - cacheReadInputTokens, or tokensIn itself
- *            where an Anthropic model served, whose count leaves the reads out
- *            (was: subtracted there too, until alpha.146)
+ *            where an Anthropic model served on its own API, whose count leaves the
+ *            reads out (was: subtracted there too, until alpha.146; and added
+ *            again for one served through OpenRouter, until alpha.147)
  *          cost = (non_cached_in / 1e6) * profile.costInputPer1m
  *               + (cacheable_in   / 1e6) * profile.costInputPer1m
  *                                       * profile.lowering.cache.discount
@@ -39,6 +40,7 @@
 
 import type { IntentArchetypeName } from '../dialect.js';
 import { getDefaultFallbackChain } from '../fallback.js';
+import type { CallRoute } from '../ir.js';
 import { inferProviderFromId, tryGetProfile } from '../profiles.js';
 import type { TraceCounterfactual } from './types.js';
 
@@ -59,11 +61,16 @@ export interface ComputeCounterfactualsArgs {
   servedModel: string;
   servedCostUsd: number;
   archetype: string;
-  /** As the served model's provider counts it (`tokens_in` on the row): on Anthropic, without the cache reads. */
+  /** As the served model's wire counts it (`tokens_in` on the row): on Anthropic's own API, without the cache reads. */
   tokensIn: number;
   tokensOut: number;
   /** Defaults to 0 when caller doesn't know. */
   cacheReadInputTokens?: number;
+  /**
+   * alpha.147 — the route the call took (`route` on the row and on the trace detail). Through `openrouter` the input
+   * count holds the cache reads, whoever's model served. Omitted: read as `direct`.
+   */
+  route?: CallRoute;
   /** Reserved for future per-mode chain selection. */
   toolOrchestration?: 'parallel' | 'sequential' | 'either';
 }
@@ -81,8 +88,13 @@ export function computeCounterfactuals(
   } = args;
   // alpha.146 (R8) — the input with its cache reads, whoever counted it: `computeCostUsd` reads an Anthropic `tokens_in` as
   // already without the cache reads (alpha.129), so the other model's input is that count plus the reads.
+  // alpha.147 (R1) — through OpenRouter the count is OpenAI-shaped and holds the reads: it is the whole input already, and
+  // never less than the reads.
   const servedProvider = tryGetProfile(servedModel)?.provider ?? inferProviderFromId(servedModel);
-  const tokensIn = servedProvider === 'anthropic' ? args.tokensIn + cacheReadInputTokens : args.tokensIn;
+  const tokensIn =
+    servedProvider !== 'anthropic' ? args.tokensIn
+    : args.route === 'openrouter' ? Math.max(args.tokensIn, cacheReadInputTokens)
+    : args.tokensIn + cacheReadInputTokens;
 
   // Guards. Token counts of zero → no observed shape to estimate against.
   // Served cost of zero → no baseline to beat.

@@ -139,11 +139,38 @@ export function failureOfStopReason(
 }
 
 /**
+ * alpha.147 (R2) — the same failure on the OpenAI-shaped wire: a choice whose `native_finish_reason` is `refusal`,
+ * Anthropic's own word, "the raw finish_reason string returned by the model" (OpenRouter's overview page, "Finish
+ * reason", read 2026-12-26). `finish_reason` beside it is one of OpenRouter's five values, and the page does not say
+ * which a refusal gets, so it is not read. Built on the two pages: no refused call through OpenRouter has been seen.
+ * A `content_filter` without that raw value is an answer, as before.
+ */
+export function refusalOfNativeStop(
+  model: string,
+  status: number,
+  response: NormalizedResponse,
+  nativeFinishReason: unknown,
+  stopDetails: unknown,
+): Extract<StreamingResult, { ok: false }> | undefined {
+  if (nativeFinishReason !== 'refusal') return undefined;
+  return failureOfStopReason(model, status, { ...response, finishReason: 'refusal' }, stopDetails);
+}
+
+/** alpha.147 (R2) — a `stop_details` an OpenAI-shaped response carries: on the choice, its message or delta, or the body. */
+export function stopDetailsIn(...places: unknown[]): unknown {
+  return places
+    .map((p) => (p as { stop_details?: unknown } | null | undefined)?.stop_details)
+    .find((d) => d !== null && typeof d === 'object');
+}
+
+/**
  * alpha.146 (R3) — the 400s that are about ONE model's request rules, as
  * https://platform.claude.com/docs/en/api/errors ("Common validation errors", read 2026-12-25) prints them; `line` is
  * the line of the page's `.md` form that day. The request is good for another model, so the chain goes on. A match
  * hides the 400 from the caller behind a fallback, so each pattern is the page's own first sentence, whole and from
  * the start of the message, and nothing else matches: the ordinary validation errors stay `invalid_request`.
+ * alpha.147 (R5) — three more. One of them, `effort_level`, is not on the page: it is the text the API answered to
+ * `claude-opus-4-6` and `claude-sonnet-4-6` at effort `xhigh` on 2026-12-26, and its `line` says so.
  */
 export const MODEL_REJECTS_TEXTS: ReadonlyArray<{ kind: ModelRejectsKind; line: string; pattern: RegExp }> = Object.freeze([
   { kind: 'assistant_prefill', line: '742, read 2026-12-25', pattern: /^This model does not support assistant message prefill\./ },
@@ -155,6 +182,23 @@ export const MODEL_REJECTS_TEXTS: ReadonlyArray<{ kind: ModelRejectsKind; line: 
     kind: 'effort_with_thinking_off',
     line: '808, read 2026-12-25',
     pattern: /^output_config\.effort '(?:low|medium|high|xhigh|max)' is not supported when thinking is disabled on this model\./,
+  },
+  {
+    kind: 'thinking_type',
+    line: '798, read 2026-12-26',
+    pattern: /^To turn thinking off on this model, send "thinking": \{"type": "between_tools"\} instead of \{"type": "disabled"\}\./,
+  },
+  // "The error names the position of the message that set the new level": the caller's own messages, never the library's.
+  {
+    kind: 'effort_with_thinking_off',
+    line: '814, read 2026-12-26',
+    pattern:
+      /^messages\.\d+: output_config\.effort '(?:low|medium|high|xhigh|max)' differs from the '(?:low|medium|high|xhigh|max)' in effect before it; effort cannot change when thinking is disabled on this model\./,
+  },
+  {
+    kind: 'effort_level',
+    line: 'not on the page; measured 2026-12-26',
+    pattern: /^This model does not support effort level '(?:low|medium|high|xhigh|max)'\./,
   },
   { kind: 'thinking_type', line: '827, read 2026-12-25', pattern: /^"thinking\.type\.between_tools" is not supported for this model\./ },
   { kind: 'forced_tool_choice', line: '837, read 2026-12-25', pattern: /^tool_choice: type "tool" and "any" are not supported for this model\./ },
@@ -505,6 +549,9 @@ export async function streamOpenAILike(
 
   let text = '';
   let finishReason: string | undefined;
+  /** alpha.147 (R2) — the raw stop of the model behind a gateway, and its details where the stream carries them. */
+  let nativeFinishReason: unknown;
+  let stopDetails: unknown;
   let inputTokens = 0;
   let outputTokens = 0;
   let totalTokens: number | undefined;
@@ -538,7 +585,10 @@ export async function streamOpenAILike(
             }>;
           };
           finish_reason?: string | null;
+          native_finish_reason?: string | null;
         };
+        if (choice.native_finish_reason) nativeFinishReason = choice.native_finish_reason;
+        stopDetails = stopDetailsIn(choice, choice.delta, payload) ?? stopDetails;
 
         const deltaContent = choice.delta?.content;
         if (typeof deltaContent === 'string' && deltaContent.length > 0) {
@@ -610,7 +660,8 @@ export async function streamOpenAILike(
   };
   if (ttftMs !== undefined) response.ttftMs = ttftMs;
 
-  return { ok: true, status: res.status, response };
+  // alpha.147 (R2) — as on Anthropic's own wire: what went to `onChunk` cannot be taken back, the rest is withheld.
+  return refusalOfNativeStop(request.model, res.status, response, nativeFinishReason, stopDetails) ?? { ok: true, status: res.status, response };
 }
 
 // ─────────────────────────────────────────────────────────────────────────

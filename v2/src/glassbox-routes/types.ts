@@ -210,6 +210,11 @@ export interface TraceDetail extends TraceSummary {
   /** KG-18 step 0 — fingerprint of the key the call was served with (12 hex; never the key). */
   keyFingerprint?: string;
 
+  /** alpha.147 — the route the call took; pass it to `computeCounterfactuals`. Absent where the row has none. */
+  route?: import('../ir.js').CallRoute;
+  /** alpha.147 — the host the gateway named for this call (`route_host`). Absent on a direct call. */
+  routeHost?: string;
+
   // counterfactuals (Full-scope; computed by proxy at detail-view time)
   /** Up to 2 alternatives. Empty array (not undefined) when none qualify. */
   counterfactuals?: TraceCounterfactual[];

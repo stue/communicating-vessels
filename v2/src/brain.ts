@@ -981,6 +981,10 @@ export const ERROR_MESSAGE_MAX_CHARS = 300;
  */
 const GOOGLE_KEY_PREFIX = ['AI', 'za'].join('');
 const GOOGLE_KEY_RUN = new RegExp(`\\b${GOOGLE_KEY_PREFIX}[A-Za-z0-9_-]+`, 'g');
+/** alpha.147 (R9) — `call()` already masked the key here (`maskKeys`, execute.ts): the word stays, so the row says it. */
+const NOT_MASKED = '(?!\\[masked\\](?:[&\\s"\',;]|$))';
+const BEARER_VALUE = new RegExp(`\\bBearer\\s+${NOT_MASKED}[^\\s"',;]+`, 'gi');
+const KEY_VALUE = new RegExp(`\\b(api_key|key)=${NOT_MASKED}([^&\\s"',;]+)`, 'gi');
 
 /**
  * alpha.139 (R5/B5) — the scrub an error_message passes through before it leaves the process.
@@ -994,8 +998,8 @@ const GOOGLE_KEY_RUN = new RegExp(`\\b${GOOGLE_KEY_PREFIX}[A-Za-z0-9_-]+`, 'g');
 export function scrubErrorMessage(message: string | undefined | null): string | undefined {
   if (typeof message !== 'string') return undefined;
   const scrubbed = message
-    .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer [redacted]')
-    .replace(/\b(api_key|key)=([^&\s"',;]+)/gi, '$1=[redacted]')
+    .replace(BEARER_VALUE, 'Bearer [redacted]')
+    .replace(KEY_VALUE, '$1=[redacted]')
     .replace(/\bsk-[A-Za-z0-9_\-*]+/g, '[redacted]')
     .replace(GOOGLE_KEY_RUN, '[redacted]')
     .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]')

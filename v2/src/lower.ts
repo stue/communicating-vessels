@@ -138,6 +138,7 @@ export interface LoweringResult {
 
 export type EffortNotSent =
   | { why: 'above-max'; level: string; max: string }
+  | { why: 'level-not-taken'; level: string; levels: readonly string[] }
   | { why: 'no-profile-setting'; level: string }
   | { why: 'unknown-level'; level: string }
   | { why: 'gateway-route'; level: string };
@@ -151,8 +152,9 @@ const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /**
  * alpha.146 (R5) — the effort an Anthropic request carries: the level the
- * caller declared, where the profile holds `lowering.effort` and the level is
- * not above its `max`; else none, and why. Nothing is lowered to fit. Pure.
+ * caller declared, where the profile holds `lowering.effort`, the level is not
+ * above its `max` and, where the profile lists `levels`, is one of them
+ * (alpha.147); else none, and why. Nothing is lowered to fit. Pure.
  */
 export function anthropicEffort(
   profile: Pick<ModelProfile, 'lowering'>,
@@ -164,6 +166,7 @@ export function anthropicEffort(
   const rank = EFFORT_ORDER.indexOf(declared);
   if (rank < 0) return { notSent: { why: 'unknown-level', level: String(declared) } };
   if (rank > EFFORT_ORDER.indexOf(effort.max)) return { notSent: { why: 'above-max', level: declared, max: effort.max } };
+  if (effort.levels && !effort.levels.includes(declared)) return { notSent: { why: 'level-not-taken', level: declared, levels: effort.levels } };
   return { level: declared };
 }
 

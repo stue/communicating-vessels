@@ -345,6 +345,9 @@ export function rowToDetail(row: Record<string, unknown>): TraceDetail {
     : undefined;
   const quotaId = fellOverFrom ? asString(row.quota_id) : undefined;
   const keyFingerprint = asString(row.key_fingerprint);
+  // alpha.147 (R1) — the route the call took (migration 067): what its input count means depends on it.
+  const route = row.route === 'direct' || row.route === 'openrouter' ? row.route : undefined;
+  const routeHost = asString(row.route_host);
 
   // requestedModel: prefer the brain's explicit `requested_model` column
   // (populated when v2's record() detects a fallback fired). If absent but
@@ -409,6 +412,8 @@ export function rowToDetail(row: Record<string, unknown>): TraceDetail {
     ...(fallbackClass ? { fallbackClass } : {}),
     ...(quotaId ? { quotaId } : {}),
     ...(keyFingerprint ? { keyFingerprint } : {}),
+    ...(route ? { route } : {}),
+    ...(routeHost ? { routeHost } : {}),
 
     sectionRewritesApplied,
 
@@ -555,6 +560,7 @@ export function createProxyHandler(
         tokensIn: detail.tokensIn,
         tokensOut: detail.tokensOut,
         cacheReadInputTokens: detail.cacheReadInputTokens,
+        route: detail.route,
       });
       detail.counterfactuals = counterfactuals;
 

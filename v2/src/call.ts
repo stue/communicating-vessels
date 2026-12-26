@@ -13,8 +13,8 @@
  * each fallback target. Each fallback gets fresh cliffs + fresh lowering.
  * Hard cap at fallbackChain.length + 1 attempts. Terminal errors short-circuit.
  * alpha.146: a refusal walks by its category (`refusalWalks`, streaming.ts) and
- * never to the cross-provider tail call() adds itself; a schema stop and a 400
- * about one model always.
+ * never to the cross-provider tail call() adds itself, unless the caller named
+ * that model (alpha.147); a schema stop and a 400 about one model always.
  */
 
 import { parseJsonLoose } from './json-loose.js';
@@ -57,11 +57,11 @@ import {
   shouldCaptureGolden,
   captureGoldenIr,
 } from './golden.js';
-import { execute, applyOverrides, outputCapOf, callerOutputCap, type ExecuteOk, type ExecuteResult } from './execute.js';
+import { execute, applyOverrides, maskKeys, outputCapOf, callerOutputCap, type ExecuteOk, type ExecuteResult } from './execute.js';
 import { isModelReachable, isSameModelRetryEnabledFromEnv, resolveProviderKey } from './env.js';
 import { keyFingerprintSync } from './key-health.js';
 import { inferProviderFromId } from './profiles.js';
-import { tryGetProfile, latencyTierOf, allProfiles } from './profiles.js';
+import { tryGetProfile, latencyTierOf, allProfiles, resolveModelAlias } from './profiles.js';
 import { canonicalPolicySet, isProviderBlocked, policySetHas } from './policy-match.js';
 import { ensureCrossProviderTail } from './fallback.js';
 import {
@@ -213,7 +213,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   // (2026-05-14): drop unreachable silently, surface only when chain empties.
   let unreachableFiltered: string[] | undefined;
   let targetsToTry: string[];
-  /** The target `ensureCrossProviderTail` added below: in no chain the caller named or compile resolved. */
+  /** The target `ensureCrossProviderTail` added below, where the caller named it nowhere (`namedByCaller`). */
   let addedTail: string | undefined;
   // alpha.138 (R2) — provider-native blocks (`Message.parts`) are lowered
   // verbatim for whichever provider serves, so a call that carries them stays
@@ -285,7 +285,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
       });
       if (ensured.appended) {
         targetsToTry = ensured.chain;
-        addedTail = ensured.appended;
+        // alpha.147 (R3) — a model the caller named and compile dropped can come back here. It is then a named target like
+        // any other: compiled for its turn under the caller's policy, whose cost ceiling can refuse it again and says so.
+        if (!namedByCaller(ir, initial).has(resolveModelAlias(ensured.appended))) addedTail = ensured.appended;
       }
     }
   }
@@ -476,8 +478,15 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
   // alpha.138 (R1) — one validator for every exec of this call (first try,
   // the thinking-strip re-send, the same-model retry), so the option cannot be
   // honoured on one path and missed on another.
-  const validate = (e: ExecuteOk): Validated =>
-    validateStructuredContract(e, ir, { lengthIsFailure: opts.lengthIsFailure === true });
+  // alpha.147 (R9) — the parse error quotes the start of the answer, cut by the runtime: where the answer holds a key, the
+  // error is that of the masked answer, so that no piece of the key is left at the cut.
+  const validate = (e: ExecuteOk): Validated => {
+    const v = validateStructuredContract(e, ir, { lengthIsFailure: opts.lengthIsFailure === true });
+    if (v.ok || v.errorCode !== 'structured_output_parse_failed') return v;
+    const masked = maskKeys(e.response.text, opts);
+    const again = masked === e.response.text ? undefined : parseJsonLoose(masked);
+    return again && !again.ok ? { ...v, message: again.error } : v;
+  };
 
   // alpha.132 (R3c) — the one bounded recovery for a thinking block's prefix
   // check: a `thinking_prefix_mismatch` 400 re-sends the SAME target once with
@@ -604,7 +613,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
           model: targetModel,
           status: 'terminal',
           errorCode: 'compile_error',
-          message: err instanceof Error ? err.message : String(err),
+          message: maskKeys(err instanceof Error ? err.message : String(err), opts),
         }, { reached: false });
         // If we can't even compile for this fallback, treat as terminal for
         // this target and continue walking the chain.
@@ -697,7 +706,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
             status: 0,
             errorType: 'retryable',
             errorCode: 'compile_error',
-            message: err instanceof Error ? err.message : String(err),
+            message: maskKeys(err instanceof Error ? err.message : String(err), opts),
             raw: null,
             // alpha.140 — the re-send was never made: its compile threw.
             notSent: true,
@@ -969,6 +978,7 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
           servedModel: targetModel,
           servedResponse: validated.response,
           servedLatencyMs: latencyMs,
+          refusedModels: attempts.filter((a) => a.errorCode === 'refusal').map((a) => a.model),
         });
         if (isBrainSync()) {
           await probe;
@@ -1150,7 +1160,9 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
 
     // alpha.146 (R3) — the 400 names a shape kgauto's own tables should have withheld from this model: said on the
     // attempt and on the row, so the fault is found.
-    const shapeNote = validated.modelRejects
+    // alpha.147 (R5) — not where the 400 names a message (`messages.N: …`): only the caller's own messages set an effort
+    // there, and no table of kgauto's covers it.
+    const shapeNote = validated.modelRejects && !/^messages\.\d+: /.test(validated.message)
       ? unwithheldShapeNote(validated.modelRejects, activeCompile.request, overrideGate.overrides)
       : undefined;
     const failure = shapeNote ? { ...validated, message: `${validated.message} ${shapeNote}` } : validated;
@@ -1316,6 +1328,23 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * alpha.147 (R3) — the ids the caller named for this call: `ir.models`, an alias read as the model it names, a
+ * `{ family }` as the id this call's compile resolved it to (its `family-resolved-<family>-<id>` mutation).
+ */
+function namedByCaller(ir: Pick<PromptIR, 'models'>, compiled: Pick<CompileResult, 'mutationsApplied'>): Set<string> {
+  const named = new Set<string>();
+  for (const entry of ir.models) {
+    if (typeof entry === 'string') {
+      named.add(resolveModelAlias(entry));
+      continue;
+    }
+    const prefix = `family-resolved-${entry.family}-`;
+    for (const m of compiled.mutationsApplied) if (m.id.startsWith(prefix)) named.add(resolveModelAlias(m.id.slice(prefix.length)));
+  }
+  return named;
+}
+
+/**
  * alpha.78 — compose the per-attempt timeout with the caller's signal.
  * Uses `AbortSignal.any` where available (Node 20.3+/modern runtimes) with a
  * manual-controller fallback so older isolates degrade to identical
@@ -1354,6 +1383,10 @@ function effortForRow(leg: CompileResult, overrides: ProviderOverrides | undefin
   return otherModel ? (effortSetOfRequest(leg.request) ?? null) : undefined;
 }
 
+/** The value at a dotted path of a request or an override layer. */
+const fieldAt = (o: Record<string, unknown> | undefined, path: string): unknown =>
+  path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined | null)?.[k], o);
+
 /**
  * The request fields that hold each rejected shape on a request as sent, none where it does not carry the shape. The
  * two kinds with no entry are not a shape kgauto withholds.
@@ -1362,13 +1395,14 @@ const REJECTED_SHAPE_FIELDS: Partial<Record<ModelRejectsKind, (sent: Record<stri
   thinking_type: (s) => (s.thinking !== undefined ? ['thinking'] : []),
   effort_with_thinking_off: (s) => (s.thinking !== undefined ? ['thinking', ...(s.output_config !== undefined ? ['output_config'] : [])] : []),
   forced_tool_choice: (s) => (['any', 'tool'].includes(String((s.tool_choice as { type?: unknown } | undefined)?.type)) ? ['tool_choice'] : []),
+  effort_level: (s) => (fieldAt(s, 'output_config.effort') !== undefined ? ['output_config.effort'] : []),
   assistant_prefill: (s) => ((s.messages as Array<{ role?: unknown }> | undefined)?.at(-1)?.role === 'assistant' ? ['messages'] : []),
 };
 
 /**
  * alpha.146 (R3) — what a `model_rejects_request` attempt adds to the provider's sentence when the shape is one
  * kgauto's tables withhold from a model that rejects it (`lowering.rejects`, `THINKING_TYPES_REJECTED`,
- * `lowering.thinkingOff`): it went out, so the table is wrong for this model. Says who put it there. Undefined where
+ * `lowering.thinkingOff`, `lowering.effort`): it went out, so the table is wrong for this model. Says who put it there. Undefined where
  * the request does not carry the shape.
  */
 function unwithheldShapeNote(
@@ -1379,7 +1413,7 @@ function unwithheldShapeNote(
   const carried = REJECTED_SHAPE_FIELDS[kind]?.(applyOverrides(request, overrides) as unknown as Record<string, unknown>) ?? [];
   if (carried.length === 0) return undefined;
   const layer = overrides?.anthropic as Record<string, unknown> | undefined;
-  const byCaller = carried.some((f) => layer?.[f] !== undefined);
+  const byCaller = carried.some((f) => fieldAt(layer, f) !== undefined);
   return byCaller
     ? `[kgauto: \`${carried.join('`, `')}\` came from your providerOverrides, and kgauto's table for this model did not withhold it]`
     : `[kgauto: \`${carried.join('`, `')}\` left as kgauto lowered it, and its table for this model should have withheld it: a fault in kgauto, not in your request]`;
@@ -1525,6 +1559,8 @@ async function runProbeCandidates(args: {
   /** Wall-clock latency of the served call, ms (alpha.46) — recorded on the
    * probe row so a swap verdict can weigh speed, not just quality + cost. */
   servedLatencyMs: number;
+  /** alpha.147 (R4) — the models that refused this request: never sent it again. */
+  refusedModels?: readonly string[];
   exec: ProbeExecOpts;
   /**
    * alpha — true when the probe is on the user-facing critical path (call()
@@ -1538,6 +1574,7 @@ async function runProbeCandidates(args: {
     if (!shouldSampleProbe(args.cfg.sampleRate ?? 0.05)) return;
 
     const candidates = normalizeProbeCandidates(args.cfg.candidates);
+    const refused = new Set((args.refusedModels ?? []).map(resolveModelAlias));
     const promptHash = hashForProbe(args.ir.currentTurn?.content ?? '');
 
     // alpha.138 (R2, fix pass 4) — the native-parts guard on the probe. The
@@ -1592,6 +1629,8 @@ async function runProbeCandidates(args: {
     for (const candidate of candidates) {
       // No signal in shadowing the model that just served.
       if (candidate === args.servedModel) continue;
+      // alpha.147 (R4) — nor a refused request to the model that refused it.
+      if (refused.has(resolveModelAlias(candidate))) continue;
       // G4 — forward-safe judge-self lock.
       if (deriveFamilyFromModelId(candidate) === 'claude-opus') continue;
       // Reachability — skip candidates whose provider has no key.
@@ -1759,6 +1798,7 @@ async function runShadowProbe(args: {
   servedModel: string;
   servedResponse: NormalizedResponse;
   servedLatencyMs: number;
+  refusedModels: readonly string[];
 }): Promise<void> {
   const cfg = args.opts.shadowProbe;
   if (!cfg) return;
@@ -1768,6 +1808,7 @@ async function runShadowProbe(args: {
     servedModel: args.servedModel,
     servedResponse: args.servedResponse,
     servedLatencyMs: args.servedLatencyMs,
+    refusedModels: args.refusedModels,
     // CallOptions is a structural superset of ProbeExecOpts.
     exec: args.opts,
     // alpha — the call()-inline path is on the user's critical path exactly when
@@ -1789,6 +1830,11 @@ export interface ProbeShadowServed {
   tokensOut: number;
   /** The user's actual wait in ms (alpha.46 served-latency axis). */
   latencyMs: number;
+  /**
+   * alpha.147 (R4) — the model ids that refused this request before `model` served it. A candidate among them is not
+   * probed, as `call()`'s own probe skips them. Leave it out where none did.
+   */
+  refusedModels?: string[];
 }
 
 /** Options for the standalone {@link probeShadow} export. */
@@ -1872,6 +1918,7 @@ export async function probeShadow(ir: PromptIR, opts: ProbeShadowOptions): Promi
       servedModel: opts.served.model,
       servedResponse,
       servedLatencyMs: opts.served.latencyMs,
+      refusedModels: opts.served.refusedModels,
       exec: {
         policy: opts.policy,
         toolRelevanceThreshold: opts.toolRelevanceThreshold,

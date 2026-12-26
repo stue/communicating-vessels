@@ -18,7 +18,7 @@ import type {
   ProviderOverrides,
   ToolCall,
 } from './ir.js';
-import { resolveProviderKey } from './env.js';
+import { PROVIDER_ENV_KEYS, resolveProviderKey } from './env.js';
 import {
   classifyThrownFetchError,
   isAuthSignatureBody,
@@ -27,6 +27,8 @@ import {
   classifyFallback,
   failureOfStopReason,
   modelRejectsKind,
+  refusalOfNativeStop,
+  stopDetailsIn,
   type AnsweredFailure,
   type FallbackClass,
   streamAnthropic,
@@ -85,7 +87,8 @@ export interface ExecuteErr extends AnsweredFailure {
   /**
    * alpha.66 — real token usage when the failure is a SYNTHESIZED
    * structured-output contract violation, or (alpha.146) an Anthropic 200 whose
-   * stop reason is `refusal` or `schema_enforcement_failed` (the provider returned 200 with
+   * stop reason is `refusal` or `schema_enforcement_failed`, or (alpha.147) an OpenAI-shaped
+   * 200 whose `native_finish_reason` is `refusal` (the provider returned 200 with
    * usage; the response just violated the contract). Absent on transport-
    * level failures (4xx/5xx/network) where no usage exists. Lets the
    * brain's failure rows carry true `tokens_in` for the cliff class —
@@ -116,6 +119,11 @@ export async function execute(
   opts: ExecuteOptions = {},
 ): Promise<ExecuteResult> {
   const merged = applyOverrides(request, opts.providerOverrides);
+  const result = await executeOn(merged, opts);
+  return result.ok ? result : withoutKeys(result, merged.provider, opts);
+}
+
+async function executeOn(merged: CompiledRequest, opts: ExecuteOptions): Promise<ExecuteResult> {
   switch (merged.provider) {
     case 'anthropic':
       return executeAnthropic(merged as Extract<CompiledRequest, { provider: 'anthropic' }>, opts);
@@ -393,7 +401,7 @@ async function executeOpenAI(
   }
 
   if (!res.ok) return classifyHttpError(res.status, json);
-  return { ok: true, status: res.status, response: normalizeOpenAILike(json) };
+  return openAILikeResult(request.model, res.status, json);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -439,7 +447,7 @@ async function executeDeepSeek(
   }
 
   if (!res.ok) return classifyHttpError(res.status, json);
-  return { ok: true, status: res.status, response: normalizeOpenAILike(json) };
+  return openAILikeResult(request.model, res.status, json);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -486,7 +494,17 @@ async function executeOpenAICompatible(
   }
 
   if (!res.ok) return classifyHttpError(res.status, json);
-  return { ok: true, status: res.status, response: normalizeOpenAILike(json) };
+  return openAILikeResult(request.model, res.status, json);
+}
+
+/** alpha.147 (R2) — an OpenAI-shaped 200: an answer, or the refusal its `native_finish_reason` says it is. */
+function openAILikeResult(model: string, status: number, json: unknown): ExecuteResult {
+  const response = normalizeOpenAILike(json);
+  const choice = (json as { choices?: Array<{ native_finish_reason?: unknown; message?: unknown }> } | null)?.choices?.[0];
+  return (
+    refusalOfNativeStop(model, status, response, choice?.native_finish_reason, stopDetailsIn(choice, choice?.message, json)) ??
+    { ok: true, status, response }
+  );
 }
 
 function normalizeOpenAILike(raw: unknown): NormalizedResponse {
@@ -544,6 +562,78 @@ function normalizeOpenAILike(raw: unknown): NormalizedResponse {
 // ─────────────────────────────────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────
+
+/** What stands where an error quoted a provider key. */
+const MASKED_KEY = '[masked]';
+/** A line or piece of a key shorter than this is masked only as part of the whole key. */
+const KEY_PIECE_MIN_CHARS = 8;
+/** What can stand between two pieces of a key where a text quotes it: whitespace, or its JSON or URL escape, or nothing. */
+const KEY_GAP = '(?:\\s|\\\\+(?:[nrtvf]|u[0-9a-fA-F]{4})|%[0-9a-fA-F]{2}|\\+)*';
+const KEY_FIELD = /^(?:x[-_])?(?:goog[-_])?api[-_]?key$|^authorization$/i;
+
+type KeySources = Pick<ExecuteOptions, 'apiKeys' | 'providerOverrides'>;
+
+/** Every provider key this call could have used: `apiKeys`, each environment name kgauto reads, a key field of an override. */
+function keysOf(opts: KeySources): string[] {
+  const found: unknown[] = Object.values(opts.apiKeys ?? {});
+  const env = typeof process !== 'undefined' && process.env ? process.env : {};
+  for (const names of Object.values(PROVIDER_ENV_KEYS)) for (const name of names) found.push(env[name]);
+  const walk = (v: unknown, depth: number): void => {
+    if (!v || typeof v !== 'object' || depth > 4) return;
+    for (const [field, value] of Object.entries(v)) {
+      if (typeof value === 'string') { if (KEY_FIELD.test(field)) found.push(value.replace(/^\s*Bearer\s+/i, '')); }
+      else walk(value, depth + 1);
+    }
+  };
+  walk(opts.providerOverrides, 0);
+  return [...new Set(found.filter((k): k is string => typeof k === 'string').map((k) => k.trim()).filter((k) => k.length > 0))];
+}
+
+/** A run of key characters as a text may spell it: as it is, inside a JSON string, or URL-encoded. */
+function spellings(run: string): string {
+  const forms = [run, JSON.stringify(run).slice(1, -1)];
+  try { forms.push(encodeURIComponent(run)); } catch { /* a lone surrogate has no URL form */ }
+  return `(?:${[...new Set(forms)].map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+}
+
+/**
+ * alpha.147 (R9) — `text` with every provider key it quotes replaced by `[masked]`: each key whole, however its line breaks
+ * are spelled, and each of its lines and unbroken pieces of eight characters or more. A key shorter than that is masked
+ * where it stands by itself, not inside a longer word. A text that quotes no key comes back as it was. Called after an
+ * error is classified, so what an error is recognised as never depends on it, and before any text is cut.
+ */
+export function maskKeys(text: string, opts: KeySources): string {
+  const parts: Array<{ length: number; source: string }> = [];
+  for (const key of keysOf(opts)) {
+    const runs = [key, ...key.split(/[\r\n\u2028\u2029]+/), ...key.split(/\s+/)].map((r) => r.trim());
+    for (const run of new Set(runs)) {
+      if (run.length < KEY_PIECE_MIN_CHARS && run !== key) continue;
+      const source = run.split(/\s+/).map(spellings).join(KEY_GAP);
+      parts.push({ length: run.length, source: run.length < KEY_PIECE_MIN_CHARS ? `(?<![A-Za-z0-9_-])${source}(?![A-Za-z0-9_-])` : source });
+    }
+  }
+  if (parts.length === 0) return text;
+  parts.sort((a, b) => b.length - a.length);
+  return text.replace(new RegExp(parts.map((p) => p.source).join('|'), 'g'), MASKED_KEY);
+}
+
+/**
+ * alpha.147 (R9) — a failure as it leaves `execute()`: its message, the limit's name and a refusal's words without a key,
+ * and, where the key of the provider asked holds whitespace, a sentence that says so. Not said where the provider
+ * answered 200, since that key was taken. `raw` is the provider's own body, as before; `call()` hands it on
+ * to nobody.
+ */
+function withoutKeys(err: ExecuteErr, provider: CompiledRequest['provider'], opts: ExecuteOptions): ExecuteErr {
+  const mask = (t: string): string => maskKeys(t, opts);
+  const maskOrNull = (t: string | null): string | null => (t === null ? null : mask(t));
+  const brokenKey = err.status !== 200 && /\s/.test(resolveProviderKey(provider, { apiKeys: opts.apiKeys }) ?? '');
+  return {
+    ...err,
+    message: mask(err.message) + (brokenKey ? ` [kgauto: the key for ${provider} holds whitespace or a line break]` : ''),
+    ...(err.quotaId !== undefined ? { quotaId: mask(err.quotaId) } : {}),
+    ...(err.refusal ? { refusal: { category: maskOrNull(err.refusal.category), explanation: maskOrNull(err.refusal.explanation) } } : {}),
+  };
+}
 
 /**
  * Shallow-merge providerOverrides into the request matching its provider.

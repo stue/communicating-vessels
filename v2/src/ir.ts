@@ -223,8 +223,9 @@ export interface Constraints {
    * alpha.146 — SENT ON ANTHROPIC, a record everywhere else. On a target whose
    * profile holds `lowering.effort`, the request carries
    * `output_config.effort` with this level (`compileForAISDKv6`:
-   * `providerOptions.anthropic.effort`). A level above the model's highest, or
-   * an Anthropic target that takes no effort, sends nothing and a mutation
+   * `providerOptions.anthropic.effort`). A level above the model's highest, one
+   * it does not take below that (`xhigh` on Opus 4.6 and Sonnet 4.6, alpha.147),
+   * or an Anthropic target that takes no effort, sends nothing and a mutation
    * `effort-not-sent-…` says which and why; no level is ever lowered to fit.
    * `providerOverrides.anthropic.output_config.effort` wins over it. On every
    * other provider the compiler emits no effort or thinking param from this
@@ -1521,7 +1522,10 @@ export interface ProviderOverrides {
  * are accepted by the type but ENFORCED IN PHASE 2.
  */
 export interface ShadowProbeConfig {
-  /** Model id(s) or family alias(es) to shadow-test against the served model, on the same IR. */
+  /**
+   * Model id(s) or family alias(es) to shadow-test against the served model, on the same IR. A model that refused
+   * the request in this call is skipped, as the one that served is (alpha.147).
+   */
   candidates: string | string[];
   /** Probability [0,1] that any given call fires a probe. Default 0.05. */
   sampleRate?: number;
@@ -1922,8 +1926,8 @@ export interface CallAttempt {
    * alpha.146 (R1) — on a `refusal` row: the provider's `stop_details`. `category`
    * is for code (`cyber`, `cryptanalysis`, `bio`, `frontier_llm` and `null` go
    * to the next model of the chain, the one you named or the archetype's own,
-   * never to the cross-provider tail `call()` adds behind it; any other ends
-   * the call), `explanation` is for display;
+   * never to the cross-provider tail `call()` adds behind it, unless you named
+   * that model too (alpha.147); any other ends the call), `explanation` is for display;
    * each is `null` where the provider gave none. Absent on every other row.
    */
   refusal?: { category: string | null; explanation: string | null };
@@ -1969,7 +1973,8 @@ export interface CallAttempt {
  * alpha.146 (R3) — the request rules of one model that Anthropic answers with a
  * 400: 30-day data retention, a `thinking.type` it does not take, a forced
  * `tool_choice`, a prefilled assistant turn, an effort it does not take while
- * thinking is off, an Anthropic-defined tool type.
+ * thinking is off, an Anthropic-defined tool type; alpha.147: an effort level it
+ * does not take at all.
  */
 export type ModelRejectsKind =
   | 'data_retention'
@@ -1977,6 +1982,7 @@ export type ModelRejectsKind =
   | 'forced_tool_choice'
   | 'assistant_prefill'
   | 'effort_with_thinking_off'
+  | 'effort_level'
   | 'tool_type';
 
 /**

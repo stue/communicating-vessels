@@ -639,6 +639,7 @@ export function compile(ir: PromptIR, opts: CompileOptions = {}): CompileResult 
   if (effortNotSent) {
     const why = {
       'above-max': `it is above the highest level the model takes${'max' in effortNotSent ? ` (${effortNotSent.max})` : ''}, and kgauto does not lower it to fit`,
+      'level-not-taken': `the model takes ${'levels' in effortNotSent ? effortNotSent.levels.join(', ') : 'other levels'}, and kgauto does not change the level to fit`,
       'no-profile-setting': 'its profile holds no effort setting (lowering.effort)',
       'unknown-level': 'it is not a level the model knows (low, medium, high, xhigh, max)',
       'gateway-route': 'the OpenRouter route carries no effort',
