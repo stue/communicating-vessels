@@ -35,6 +35,9 @@ export declare function pageFileOf(url: string): string | undefined;
 export declare function htmlToText(html: string): string;
 export declare function googlePageRows(dep: string): string[];
 export declare function googleTableRows(dep: string): { h2: string | null; h3: string | null; cells: string[] }[];
+/** 0.4.14 (R1): the page table by table, each said to be a table of models, a known table that names none, or neither; and the model tables' rows. */
+export declare function googleTables(dep: string): { kind: 'models' | 'fields' | undefined; rows: { h2: string | null; h3: string | null; cells: string[] }[] }[];
+export declare function googleModelRows(dep: string): { h2: string | null; h3: string | null; cells: string[] }[];
 export declare function googleRowCells(r: { cells: string[] }): string[];
 export declare function pageTextOf(file: string, raw: string): string;
 /** 0.4.12 (R1, R2): Google's page in either form, and the table markups it holds. */
@@ -49,6 +52,8 @@ export declare function noticeKept(notice: string, row: { routesTo?: string; dat
 export declare function googleRoute(cell: string, id: string): { to?: string; odd?: string };
 /** 0.4.13: does the page's own sentence limit the row's route to requests from existing projects? */
 export declare function routesExistingProjectsOnly(row: { id: string; quote: string; notice?: string; routesTo?: string }): boolean;
+/** 0.4.14 (R6): the words that may limit a routed row's route, in a form this version does not read. */
+export declare function routeLimitUnread(row: { id: string; quote: string; notice?: string; routesTo?: string }): string | undefined;
 /** 0.4.11 (R3): a callout's sentences, and whether one of them gives the row's id with its date cell (a date). */
 export declare function calloutSentences(text: string): string[];
 export declare function noticeDates(notice: string, row: { id: string; dateText?: string }): boolean;
@@ -103,6 +108,11 @@ export interface RowTest {
 }
 export declare function isGoogleTableRow(r: QuotedRow): boolean;
 export declare function rowTests(r: QuotedRow): RowTest[];
+/** 0.4.14 (R6): the headings a row keeps that its line no longer sits under (the drift script's question). */
+export declare function headingMisses(
+  r: QuotedRow & { table?: string; entryHeading?: string; alsoHeading?: string; secondRow?: { quote: string; heading?: string } },
+  textOf: (url: string) => string | undefined,
+): { what: 'row' | 'second' | 'also'; url: string; heading: string; now: string[] }[];
 export declare function rowPages(r: QuotedRow): string[];
 export declare function quoteStands(text: string, quote: string, table: boolean, what?: RowTest['what']): boolean;
 

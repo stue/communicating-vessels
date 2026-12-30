@@ -57,6 +57,9 @@
  * 0.4.13 (R3): a table's model cell is read by one function (src/ledger-check.mjs `modelCell`): a code span followed by a
  * parenthesis that holds one code span is an id and the page's qualifier of it (kept on the row as `qualifier`), and a cell of
  * a form it does not know stops the generator with the cell and its row printed, before any row is written.
+ * 0.4.14: Google's rows are read from its tables of models alone (R1, `googleModelRows`); a routed row whose words hold
+ * "existing projects", "existing customers" or "new projects" in a form `routesExistingProjectsOnly` does not read stops the
+ * generator (R6, `routeLimitUnread`).
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -68,7 +71,7 @@ import {
   PAGE_URL,
   pageFileOf,
   htmlToText,
-  googleTableRows,
+  googleModelRows,
   googleRowCells,
   anthropicStatusRows,
   anthropicHistoryRows,
@@ -88,6 +91,7 @@ import {
   sentenceAround,
   googleNotices,
   googleRoute,
+  routeLimitUnread,
   tableRowOn,
   definitionOn,
   TABLE_ID,
@@ -179,6 +183,29 @@ function push(row) {
   delete row._text;
   rows.push(row);
 }
+/**
+ * The part of a Google replacement cell a row keeps as its replacement: the cell as it is, unless 0.4.14 (R3) it is a routed one
+ * that opens with its route target and goes on in sentences ("`gemini-3.6-flash` `gemini-3.5-flash` is deprecated and …", two
+ * paragraphs of one cell, read 2026-12-29): then the target alone, the rest being the page's text on the route, kept in the
+ * row's quote. Fix pass 1: the first code mark after the target must be the row's own id, the sentence's subject; after a
+ * parenthesis, dropped as before, it may also be the target again. In any other form a second replacement could go unsaid, so
+ * the generator stops with the row printed.
+ */
+function googleReplacementCell(cells, id, to, section) {
+  const cell = cells[3] ?? '';
+  const c = cell.trim();
+  if (to === undefined || !c.startsWith(`\`${to}\``)) return cell;
+  const rest = c.slice(to.length + 2);
+  const next = /`([^`]+)`/.exec(rest)?.[1];
+  if (/^\s*(?:\(|$)/.test(rest)) {
+    if (next === undefined || next === id || next === to) return cell;
+  } else if (next === id && /^\s+[`A-Z]/.test(rest)) return `\`${to}\``;
+  console.error(
+    `stop: google-deprecations.html: the replacement cell of \`${id}\` under "${section}" opens with its route target \`${to}\` and goes on in a form this version does not read, so a second replacement could go unsaid\n  row: ${cells.join(' | ')}\nNo ledger written.`,
+  );
+  process.exit(1);
+}
+const googleReplacement = (cell) => unbacktick(unbacktick(cell).replace(/\s*\([\s\S]*\)\s*$/, '')) || undefined;
 const unbacktick = (s) =>
   s
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -378,7 +405,8 @@ const unbacktick = (s) =>
   const oneRow = (cells) => tableRowOn(dep, cells.join(' | '));
 
   // Deprecations page tables.
-  const tableRows = googleTableRows(dep);
+  // 0.4.14 (R1): the tables of models alone
+  const tableRows = googleModelRows(dep);
   // 0.4.7 (R2): each table's own header row, read from the page, so a row the card quotes by column names the columns
   let header;
   for (const r of tableRows) {
@@ -450,10 +478,11 @@ const unbacktick = (s) =>
     }
     if (fromSecond && (!header || header.length !== cells.length))
       throw new Error(`google: ${id}'s table has no header row of ${cells.length} columns to name its cells by (found ${JSON.stringify(header)})`);
-    const replacement = replCell ? unbacktick(unbacktick(replCell).replace(/\s*\([\s\S]*\)\s*$/, '')) || undefined : undefined;
+    const named = googleReplacementCell(cells, id, routesTo, `${r.h2}${r.h3 ? ` › ${r.h3}` : ''}`);
+    const replacement = googleReplacement(named);
     // the same cell as `replacement` reads it (links unwrapped, a trailing parenthesis dropped), with its code marks kept
     const replForm = replacement
-      ? replacementForm(replCell.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s*\([\s\S]*\)\s*$/, ''))
+      ? replacementForm(named.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s*\([\s\S]*\)\s*$/, ''))
       : undefined;
     push({
       id,
@@ -867,6 +896,16 @@ const DEFINITIONS = [
     quote:
       'You can still [list the models your project can access](https://developers.openai.com/api/reference/resources/models/methods/list) and [use each fine-tuned model for inference](https://developers.openai.com/api/docs/guides/supervised-fine-tuning.md#try-using-your-fine-tuned-model) until its base model shuts down.',
   },
+  // 0.4.14 (R5): the sentence above it on the page, first read for this check 2026-12-29T19:34:06Z, bold kept as the page writes
+  // it; quoted on a fine-tune's card
+  {
+    provider: 'openai',
+    word: 'self-serve fine-tuning',
+    url: URL.openai,
+    file: 'openai-deprecations.md',
+    quote:
+      'The self-serve fine-tuning API and the **Fine-tuning** tab in the dashboard shut down on **December 15, 2026**, ahead of the original January 6, 2027 cutoff for new jobs.',
+  },
   // 0.4.11 (R5): as the page writes it read 2026-12-11T07:08:26Z — its link's address gained ".md"
   {
     provider: 'openai',
@@ -967,9 +1006,9 @@ const definitions = DEFINITIONS.map(({ provider, word, url, file, quote }) => {
         const raw = o && c && c.replacement !== -1 ? o.cells[c.replacement] : '';
         replacement = raw && !/^-+$/.test(raw) && !/^no one-to-one replacement\.?$/i.test(raw) ? unbacktick(raw) : undefined;
       } else {
-        const g = googleTableRows(text).find((x) => googleRowCells(x).join(' | ') === t.line);
+        const g = googleModelRows(text).find((x) => googleRowCells(x).join(' | ') === t.line);
         dateText = g ? ctl(g.cells[2]) || undefined : undefined;
-        replacement = g && g.cells[3] ? unbacktick(unbacktick(g.cells[3]).replace(/\s*\([\s\S]*\)\s*$/, '')) || undefined : undefined;
+        replacement = g && g.cells[3] ? googleReplacement(googleReplacementCell(googleRowCells(g), t.id, googleRoute(g.cells[3], t.id).to, t.table.replace(/^## /, ''))) : undefined;
       }
       const heading = t.table.replace(/^## /, '').split(' › ').at(-1);
       const quote = t.line;
@@ -1001,6 +1040,19 @@ const definitions = DEFINITIONS.map(({ provider, word, url, file, quote }) => {
   if (misses.length) {
     for (const m of misses) console.error(`stop: ${m}`);
     console.error(`stop: ${misses.length} row(s) carry a pageWord that is not on the page they name. No ledger written.`);
+    process.exit(1);
+  }
+}
+
+// ── 0.4.14 (R6): a route the page may limit in words this version does not read, or the build stops ──
+{
+  const unread = rows.map((r) => ({ r, words: routeLimitUnread(r) })).filter((x) => x.words);
+  for (const { r, words } of unread)
+    console.error(
+      `stop: ${r.provider} ${r.id}: its requests route to \`${r.routesTo}\`, and its words hold "${words}" in a form this version does not read, so whose requests route is not known\n  row: ${r.quote}${r.notice ? `\n  notice: ${r.notice}` : ''}`,
+    );
+  if (unread.length) {
+    console.error(`stop: ${unread.length} routed row(s) may be limited in words this version does not read. No ledger written.`);
     process.exit(1);
   }
 }

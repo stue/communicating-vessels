@@ -16,6 +16,8 @@ Fine-tuned versions of the models listed above follow the same shutdown schedule
 
 ## Update to OpenAI’s self-serve fine-tuning
 
+The self-serve fine-tuning API and the **Fine-tuning** tab in the dashboard shut down on **December 15, 2026**, ahead of the original January 6, 2027 cutoff for new jobs.
+
 You can still [list the models your project can access](https://developers.openai.com/api/reference/resources/models/methods/list) and [use each fine-tuned model for inference](https://developers.openai.com/api/docs/guides/supervised-fine-tuning.md#try-using-your-fine-tuned-model) until its base model shuts down.
 
 ## Past deprecations

@@ -57,6 +57,8 @@ const ACTIVE: [string, string][] = [
   ['claude-opus-4-7', 'Not sooner than April 16, 2027'],
   ['claude-opus-4-6', 'Not sooner than February 5, 2027'],
   // 0.4.6: ['claude-opus-4-5-20251101', 'Not sooner than November 24, 2026'] — Deprecated on the page read 2026-11-24 (check-046.test.ts)
+  ['claude-opus-5-6', 'Not sooner than December 21, 2027'], // 0.4.14: the page read 2026-12-29
+  ['claude-sonnet-5-6', 'Not sooner than December 21, 2027'], // 0.4.14: the page read 2026-12-29
   ['claude-sonnet-5-5', 'Not sooner than September 28, 2027'],
   ['claude-sonnet-5', 'Not sooner than June 30, 2027'],
   ['claude-sonnet-4-6', 'Not sooner than February 17, 2027'],
@@ -70,7 +72,7 @@ const FINE_TUNES = 'Fine-tuned versions of the models listed above follow the sa
 
 // ── R3 — the ledger carries every row of Anthropic's status table ──────────
 describe('R3 — every Active row of Anthropic’s status table is in the ledger, its date text verbatim, its floor in shutdownFloor', () => {
-  it('the 16 Active rows, and no others (0.4.6; until 0.4.6: 17)', () => {
+  it('the 18 Active rows, and no others (0.4.14; until 0.4.14: 16)', () => {
     const active = LEDGER.filter((r) => (r.word as string) === 'active');
     expect(active.map((r) => r.id).sort()).toEqual(ACTIVE.map(([id]) => id).sort());
   });
@@ -237,7 +239,7 @@ describe('R4 (e) — where the catalog carries the provider’s word too, one li
     expect(f.title.indexOf('(read 2026-11-02)')).toBeLessThan(f.title.indexOf("Anthropic's model deprecations page"));
     // 0.4.7: the re-read of 2026-11-25 (until 0.4.7: 2026-11-24; until 0.4.6: 2026-11-20)
     // 0.4.13: the re-read of 2026-12-20 (until 0.4.13: 2026-12-15; until 0.4.12: 2026-12-11)
-    expect(f.detail).toMatch(/That page was read in this run \(2026-12-20 \d{2}:\d{2} UTC\); the model page was not, and its word is as the catalog read it on 2026-11-02\./);
+    expect(f.detail).toMatch(/That page was read in this run \(2026-12-29 \d{2}:\d{2} UTC\); the model page was not, and its word is as the catalog read it on 2026-11-02\./); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20)
     expect(f.basis).toContain(ANTHROPIC);
     expect(f.basis).toMatch(/model deprecations page, read in this run/);
   });

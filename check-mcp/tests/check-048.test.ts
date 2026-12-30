@@ -31,7 +31,7 @@ const ROOT = mkdtempSync(join(tmpdir(), 'check-048-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
 /** The day of the release's read (the record's pages were read 2026-12-20T07:18Z; until 0.4.13 2026-12-15T23:45Z; until 0.4.12 2026-12-11T07:08Z; until 0.4.11 2026-12-03T13:02Z; until 0.4.9 2026-11-25T09:06Z). */
-const TODAY = '2026-12-20'; // 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+const TODAY = '2026-12-29'; // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20); 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const DEP = 'https://aistudio.google.com/docs/deprecations.md'; // 0.4.12 (Amendment A1): the .md address
 const one = (model: string): Extract =>
@@ -293,7 +293,7 @@ describe('R3 — the card quotes the notice above a routed row, introduced as th
   it('page not read (--offline): the notice as this version read it, and the sentence that says the page was not read', () => {
     const f = lineOf('gemini-2.5-pro', OFFLINE);
     expect(f.detail).toBe(
-      `The page's notice above the row: “${PRO_NOTICE}”${proRow()} This is Google's Gemini deprecations page as this version of the check read it on 2026-12-20, the day of this run; it was not read in this run (--offline).`, // 0.4.13 (until 0.4.13: 2026-12-15)
+      `The page's notice above the row: “${PRO_NOTICE}”${proRow()} This is Google's Gemini deprecations page as this version of the check read it on 2026-12-29, the day of this run; it was not read in this run (--offline).`, // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20); 0.4.13 (until 0.4.13: 2026-12-15)
     );
   });
 
@@ -361,9 +361,9 @@ describe('R5 — a notice is confirmed like a row: no longer on the page, the ca
     expect(st.state === 'changed' && st.gone.map((g) => g.what)).toEqual(['notice']);
     const f = lineOf('gemini-2.5-pro', read, '2026-12-13');
     expect(f.confidence).toBe('likely');
-    expect(f.title).toBe(`As read on 2026-12-20 (the page has changed since): ${proTitle}`); // 0.4.13 (until 0.4.13: 2026-12-15)
+    expect(f.title).toBe(`As read on 2026-12-29 (the page has changed since): ${proTitle}`); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20); 0.4.13 (until 0.4.13: 2026-12-15)
     expect(f.detail).toBe(
-      `The page's line: “${row('gemini-2.5-pro').quote}”. This line quotes the row: the notice above it on Google's Gemini deprecations page, as read on 2026-12-20, is not on the page as read in this run (2026-12-13 09:35 UTC). Read the page before acting on the date: ${DEP}. A newer version of the check carries a newer read.`,
+      `The page's line: “${row('gemini-2.5-pro').quote}”. This line quotes the row: the notice above it on Google's Gemini deprecations page, as read on 2026-12-29, is not on the page as read in this run (2026-12-13 09:35 UTC). Read the page before acting on the date: ${DEP}. A newer version of the check carries a newer read.`, // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20)
     );
     expect(f.detail).not.toContain('Flash rates');
   });
@@ -408,7 +408,7 @@ describe('R5 — a notice is confirmed like a row: no longer on the page, the ca
     const moved = spawnSync(process.execPath, [DRIFT, '--pages', pages(false), '--ledger', ledger], { encoding: 'utf8' });
     expect(moved.status).toBe(1);
     expect(moved.stdout).toContain('MOVED google gemini-2.5-pro');
-    expect(moved.stdout).toContain(`ledger notice (read 2026-12-20): ${PRO_NOTICE}`); // 0.4.13 (until 0.4.13: 2026-12-15)
+    expect(moved.stdout).toContain(`ledger notice (read 2026-12-29): ${PRO_NOTICE}`); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20); 0.4.13 (until 0.4.13: 2026-12-15)
     const lines = moved.stdout.trimEnd().split('\n');
     expect(lines.at(-2)).toBe('1 notice moved — 1 notice checked of 1');
     expect(lines.at(-1)).toBe('1 row moved (google 1) — 1 rows checked of 1');
@@ -420,7 +420,7 @@ const priceOf = (id: string) => /- price: (\$[\d.]+\/M input · \$[\d.]+\/M outp
 describe('R4 — `--model-facts` quotes the notice, and its price line points at it', () => {
   it('gemini-2.5-pro: the source line quotes the notice; the price line says whose figure it is and quotes the notice’s billing sentence', () => {
     const out = renderModelFacts('gemini-2.5-pro', { pages: READ, today: TODAY });
-    expect(out).toContain(`- source: ${DEP} (read in this run, 2026-12-20 07:18 UTC) — the page's notice above the row: “${PRO_NOTICE}”`); // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
+    expect(out).toContain(`- source: ${DEP} (read in this run, 2026-12-29 19:38 UTC) — the page's notice above the row: “${PRO_NOTICE}”`); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20 07:18); 0.4.13 (until 0.4.13: 2026-12-15 23:45)
     expect(out).toContain(
       // 0.4.9: the sentence that names the rates, which no longer says "billed at" (src/model-facts.ts billedAt)
       `- price: ${priceOf('gemini-2.5-pro')} (the catalog's figure for this id); the notice quoted above says: “API requests to \`gemini-2.5-pro\` automatically route to the replacement model, \`gemini-3.8-flash\`, at Gemini 3.8 Flash rates.” · the catalog's figure for \`gemini-3.8-flash\`: ${priceOf('gemini-3.8-flash')}`,
@@ -436,7 +436,7 @@ describe('R4 — `--model-facts` quotes the notice, and its price line points at
   it('a notice no longer on the page: the row quoted, the line says so, and the price line is the catalog’s alone', () => {
     const out = renderModelFacts('gemini-2.5-pro', { pages: readWithGoogle(proPage(false)), today: '2026-12-13' });
     expect(out).toContain(
-      `- source: ${DEP} (read 2026-12-20; the page has changed since — it no longer carries the notice above this row as it was read, so read the page before acting on the date) — “${row('gemini-2.5-pro').quote}”`,
+      `- source: ${DEP} (read 2026-12-29; the page has changed since — it no longer carries the notice above this row as it was read, so read the page before acting on the date) — “${row('gemini-2.5-pro').quote}”`, // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20)
     );
     expect(out).toContain(`- price: ${priceOf('gemini-2.5-pro')}\n`);
     expect(out).not.toContain('Flash rates');
@@ -458,6 +458,7 @@ const ALLOWED_DETAIL = new Set([
   // 0.4.9: a notice that gives no date (the Gemini 2.5 notices read 2026-12-03) is followed by its row (R5)
   "The page's notice above the row: “Q” The page's line: “Q”.",
   "The page's line: “Q”. The catalog has no entry for it, so its limits and price were not checked.",
+  "The page's line: “Q”.", // 0.4.14: `gemini-3.5-flash`, whose own page now says it is deprecated (read 2026-12-29)
   "Google's release notes page (read in this run, T UTC): “Q” Its row on Google's Gemini deprecations page, by the table's columns: “Q”.",
   "Google's release notes page (read in this run, T UTC): “Q” Its row on Google's Gemini deprecations page, by the table's columns: “Q”. The catalog has no entry for it, so its limits and price were not checked.",
   'The page\'s line: “Q”. DeepSeek\'s change log: the name is "temporarily routed to V4.1 Flash".',

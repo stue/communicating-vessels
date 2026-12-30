@@ -270,7 +270,7 @@ describe('R4 — every line about a date, read with the date in the past', () =>
 
   it('claude-sonnet-4-5-20250929: Retired on the page, said in the past', () => {
     const f = lineOf('claude-sonnet-4-5-20250929');
-    expect(f.title).toBe("On Anthropic's own API, `claude-sonnet-4-5-20250929` was retired on 2026-11-30; its page names `claude-sonnet-5-5`");
+    expect(f.title).toBe("On Anthropic's own API, `claude-sonnet-4-5-20250929` was retired on 2026-11-30; its page names `claude-sonnet-5-6`"); // 0.4.14: read 2026-12-29 (until 0.4.14: `claude-sonnet-5-5`)
     expect(row('claude-sonnet-4-5-20250929')).toMatchObject({ word: 'retired', pageWord: 'Retired' });
   });
 

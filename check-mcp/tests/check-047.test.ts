@@ -32,7 +32,7 @@ const ROOT = mkdtempSync(join(tmpdir(), 'check-047-'));
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 
 /** The day of the release's read (the record's pages were read 2026-12-20T07:18Z; until 0.4.13 2026-12-15T23:45Z). */
-const TODAY = '2026-12-20'; // 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
+const TODAY = '2026-12-29'; // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20); 0.4.13: the re-read (until 0.4.13: 2026-12-15); 0.4.12: the re-read (until 0.4.12: 2026-12-11); 0.4.11: the re-read (until 0.4.11: 2026-12-03); 0.4.9: the re-read (until 0.4.9: 2026-11-25)
 const OFFLINE: PageRead = noRequestRead();
 const one = (model: string, platform: string = 'provider-api'): Extract =>
   ExtractSchema.parse({ project: { name: 't' }, callSites: [], models: [{ model, where: 'src/x.py:1', platform, context: 'runs' }] });
@@ -107,8 +107,8 @@ describe('R1 — `pageWord` is the page’s word or it is absent; our words are 
     // 0.4.12: the read of 2026-12-15 — the 12 rows of `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3` and `o3-pro` moved to
     // the past table (no join), `lyria-realtime-exp` moved under "Deprecated models" (a heading path, ourWord) (until 0.4.12: 121)
     expect(LEDGER.filter((r) => r.ourWord !== undefined).length).toBe(110);
-    // the five whose word is on their second page say so (0.4.11: `gemini-omni-1.1-flash` added; until 0.4.11: four)
-    expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-embedding-2-preview', 'gemini-omni-1.1-flash']);
+    // the four whose word is on their second page say so (0.4.14: `gemini-3.5-flash`'s word is on its own page; 0.4.11: `gemini-omni-1.1-flash` added; until 0.4.11: four)
+    expect(LEDGER.filter((r) => r.pageWordUrl).map((r) => r.id).sort()).toEqual(['gemini-3.1-flash-image', 'gemini-3.7-flash', 'gemini-embedding-2-preview', 'gemini-omni-1.1-flash']);
   });
 
   it('the made-up set’s ledger, as the generator writes it: every pageWord on its page by wordOn, the joins moved to ourWord, the table a record field', () => {
@@ -156,11 +156,8 @@ const R2: [string, string, string][] = [
     'Gemini 3.7 Flash deprecation: `gemini-3.7-flash` is deprecated and has been replaced by `gemini-3.8-flash`.',
     'Model: `gemini-3.7-flash` | Release date: August 13, 2026 | Shutdown date: N/A | Recommended replacement: `gemini-3.8-flash`',
   ],
-  [
-    'gemini-3.5-flash',
-    'Gemini 3.5 Flash deprecation: `gemini-3.5-flash` is deprecated and has been replaced by `gemini-3.6-flash`.',
-    'Model: `gemini-3.5-flash` | Release date: May 19, 2026 | Shutdown date: N/A | Recommended replacement: `gemini-3.6-flash`',
-  ],
+  // 0.4.14: the page read 2026-12-29 — the deprecations page itself now says `gemini-3.5-flash` is deprecated, in the row's own
+  // cell, so its word is no longer the release notes' (until 0.4.14 it was in this list)
   [
     'gemini-embedding-2-preview',
     'Gemini Embedding 2 Preview deprecation: `gemini-embedding-2-preview` is deprecated.',
@@ -179,14 +176,14 @@ describe('R2 — a row whose word is its second page’s quotes that page’s se
     it(id, () => {
       const f = lineOf(id);
       expect(f.title).toContain('is deprecated');
-      const s = `Google's release notes page (read in this run, 2026-12-20 07:18 UTC): “${sentence}”`; // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
+      const s = `Google's release notes page (read in this run, 2026-12-29 19:38 UTC): “${sentence}”`; // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20 07:18); 0.4.13 (until 0.4.13: 2026-12-15 23:45)
       const c = `Its row on Google's Gemini deprecations page, by the table's columns: “${columns}`;
       expect(f.detail.startsWith(s), f.detail).toBe(true);
       expect(f.detail.indexOf(c)).toBeGreaterThan(f.detail.indexOf(s));
       expect(f.detail).not.toContain("The page's line:");
       expect(f.basis).toContain(CHANGELOG);
       // offline: the page named with the day this version read it
-      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-20): “${sentence}”`)).toBe(true);
+      expect(lineOf(id, OFFLINE).detail.startsWith(`Google's release notes page (as read on 2026-12-29): “${sentence}”`)).toBe(true); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20)
     });
   }
 
@@ -232,7 +229,7 @@ describe('R3 — an id on two rows of its page keeps its line from the first and
     expect(s.length).toBe(20); // 0.4.9: `gemini-4-live` and `gemini-4-live-translate`, on the Gemini 4 and Live API tables (until 0.4.9: 18)
     expect(row('code-davinci-002').secondRow).toMatchObject({ heading: 'Past deprecations', dateText: 'Mar 23, 2023', replacement: 'gpt-4o' });
     expect(row('ada').secondRow?.feature).toBe(true);
-    expect(row('claude-opus-4-5-20251101').secondRow).toMatchObject({ heading: '2026-11-23: Claude Opus 4.5 model', dateText: 'January 22, 2027', replacement: 'claude-opus-5-5' });
+    expect(row('claude-opus-4-5-20251101').secondRow).toMatchObject({ heading: '2026-11-23: Claude Opus 4.5 model', dateText: 'January 22, 2027', replacement: 'claude-opus-5-6 or claude-opus-5-5' }); // 0.4.14: two ids, as the page writes them (until 0.4.14: 'claude-opus-5-5')
   });
 
   // Amendment A3: on a made-up page set holding second rows of each shape
@@ -497,7 +494,7 @@ describe('R6 — `--model-facts` prints a word as the provider’s only when it 
       }
     }
     expect(missing).toEqual([]);
-    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-20 07:18 UTC): ${DEP}`); // 0.4.13 (until 0.4.13: 2026-12-15 23:45)
+    expect(lineOf('gemini-2.5-flash-preview-09-25').basis).toContain(`Google's Gemini deprecations page, for the definition the line quotes, read in this run (2026-12-29 19:38 UTC): ${DEP}`); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20 07:18); 0.4.13 (until 0.4.13: 2026-12-15 23:45)
   });
 });
 

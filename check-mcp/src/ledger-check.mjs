@@ -357,14 +357,38 @@ export function googlePageRows(dep) {
   return dep.split(/\n---\n|\{% \/?table\b[^%]*%\}/).map((s) => s.replace(/\s+/g, ' '));
 }
 
-/** Google's deprecations page tables, row by row: { h2, h3, cells }. */
-export function googleTableRows(dep) {
+/** The header rows of Google's tables of models (and agents): each row under one is a model's. */
+const GOOGLE_MODEL_HEADERS = [
+  ['Model', 'Release date', 'Shutdown date', 'Recommended replacement'],
+  ['Agent', 'Release date', 'Shutdown date', 'Recommended replacement'],
+];
+/**
+ * 0.4.14 (R1): the header row of Google's table of deprecated features and fields (first read 2026-12-29, one row,
+ * `Agent.base_environment`): a table this version knows, whose rows name no model.
+ */
+const GOOGLE_FIELD_HEADERS = [['Feature or field', 'Deprecation date', 'Removal date', 'Recommended replacement']];
+const sameColumns = (a, b) => a.length === b.length && a.every((c, i) => c.toLowerCase() === b[i].toLowerCase());
+
+/**
+ * 0.4.14 (R1): the one place that says which of Google's tables are tables of models, by the table's header row: 'models';
+ * 'fields', a known table that names no model; undefined, a header in neither list, and the page is refused (`PAGE_SHAPES`).
+ * @param {string[]} header the table's first row
+ */
+const googleTableKind = (header) =>
+  GOOGLE_MODEL_HEADERS.some((h) => sameColumns(header, h)) ? 'models' : GOOGLE_FIELD_HEADERS.some((h) => sameColumns(header, h)) ? 'fields' : undefined;
+
+/** 0.4.14 (R1): Google's deprecations page, table by table: { kind, rows } — `rows` its header row first, each { h2, h3, cells }. */
+export function googleTables(dep) {
   const lines = dep.split('\n');
   let h2 = null;
   let h3 = null;
-  let inTable = false;
+  let table = null;
   let cur = [];
-  const tableRows = [];
+  const tables = [];
+  const endRow = () => {
+    if (cur.length) table.push({ h2, h3, cells: cur });
+    cur = [];
+  };
   for (const ln of lines) {
     if (ln.startsWith('## ')) {
       h2 = headingText(ln.slice(3));
@@ -376,25 +400,39 @@ export function googleTableRows(dep) {
       continue;
     }
     if (ln.startsWith('{% table')) {
-      inTable = true;
+      table = [];
       cur = [];
       continue;
     }
+    if (table === null) continue;
     if (ln.startsWith('{% /table')) {
-      if (cur.length) tableRows.push({ h2, h3, cells: cur });
-      inTable = false;
+      endRow();
+      if (table.length) tables.push({ kind: googleTableKind(table[0].cells), rows: table });
+      table = null;
       continue;
     }
-    if (!inTable) continue;
     if (ln === '---') {
-      if (cur.length) tableRows.push({ h2, h3, cells: cur });
-      cur = [];
+      endRow();
       continue;
     }
     if (ln.startsWith('*')) cur.push(ln.replace(/^\*\s?/, '').trim());
     else if (cur.length) cur[cur.length - 1] += ' ' + ln;
   }
-  return tableRows;
+  return tables;
+}
+
+/** Google's deprecations page tables, row by row, whatever the table: { h2, h3, cells }. Not a source of model ids: `googleModelRows` is. */
+export function googleTableRows(dep) {
+  return googleTables(dep).flatMap((t) => t.rows);
+}
+
+/**
+ * 0.4.14 (R1): the rows of Google's tables of models, their header rows among them: what every reader of a model's row reads (the
+ * generator, the notices, the model-cell stops, the table sweep, the drift script, a row's confirmation in a run). Until 0.4.14
+ * each read `googleTableRows`, every table's rows.
+ */
+export function googleModelRows(dep) {
+  return googleTables(dep).flatMap((t) => (t.kind === 'models' ? t.rows : []));
 }
 
 // ── 0.4.8 (R1, R2): the notice above a routed row ───────────────────────
@@ -531,6 +569,19 @@ export function routesExistingProjectsOnly(row) {
 }
 
 /**
+ * 0.4.14 (R6): the words of a routed row (its line, or the notice above it) that may limit its route and are in no form
+ * `routesExistingProjectsOnly` reads: "existing projects", "existing customers" or "new projects"; undefined when there are
+ * none, when the limit is read, and for a row that does not route. The generator stops on one, so a route is never said of
+ * every request where the page may limit it.
+ * @param {{ id: string, quote: string, notice?: string, routesTo?: string }} row
+ */
+export function routeLimitUnread(row) {
+  if (!row.routesTo || routesExistingProjectsOnly(row)) return undefined;
+  const t = matchForm(`${row.quote} ${row.notice ?? ''}`).replace(/\*\*/g, '');
+  return /\b(?:existing projects|existing customers|new projects)\b/i.exec(t)?.[0].toLowerCase();
+}
+
+/**
  * 0.4.11 (R3): the sentences of a callout's text (flattened): split after a full stop, a "!" or a "?" that a space follows,
  * so the full stop of a version ("3.5") or of an address does not end one.
  * @param {string} text
@@ -578,7 +629,7 @@ export function noticeKept(notice, row) {
  * @param {string} dep the page's text, as pageTextOf gives it
  */
 export function googleNotices(dep) {
-  const tables = googleTableRows(dep).filter((r) => /`/.test(r.cells[0] ?? ''));
+  const tables = googleModelRows(dep).filter((r) => /`/.test(r.cells[0] ?? ''));
   const notices = [];
   const stops = [];
   const notes = [];
@@ -686,7 +737,9 @@ export function anthropicStatusRows(text) {
 
 /**
  * Anthropic's "## Deprecation history" tables, row by row in page order, as the generator reads them:
- * { id, qualifier, retirementText, replacement, note, section, line } — `section` the "### " heading above the row, `note` the
+ * { id, qualifier, retirementText, replacement, note, section, line } — `replacement` the cell without its code marks: one id, or
+ * (0.4.14, R4) several joined by commas and "or", in the page's order, as an OpenAI row keeps them ("claude-opus-5-6 or
+ * claude-opus-5-5"); `section` the "### " heading above the row, `note` the
  * "This model was / These models were retired <date>." sentence under that heading, when there is one.
  */
 export function anthropicHistoryRows(text) {
@@ -706,10 +759,12 @@ export function anthropicHistoryRows(text) {
     const nm = /(This model was|These models were) retired ([A-Z][a-z]+ \d{1,2}, \d{4})\./.exec(ln);
     if (nm) note = nm[0];
     // 0.4.13 (R3): the model cell through modelCell, so a qualifier after the id is kept as one
-    const rm = /^\|\s*([^|]+?)\s*\|\s*(`[^`]+`(?:\s*\(\s*`[^`]+`\s*\))?)\s*\|\s*`([^`]+)`\s*\|\s*$/.exec(ln);
+    const rm = /^\|\s*([^|]+?)\s*\|\s*(`[^`]+`(?:\s*\(\s*`[^`]+`\s*\))?)\s*\|\s*(`[^`]+`(?:(?:, or|,| or) `[^`]+`)*)\s*\|\s*$/.exec(ln);
     if (!rm) continue;
-    const { ids, qualifier } = modelCell(rm[2]);
-    out.push({ id: ids[0], ...(qualifier ? { qualifier } : {}), retirementText: rm[1], replacement: rm[3], note, section, line: ln.trim() });
+    const { shape, ids, qualifier } = modelCell(rm[2]);
+    // 0.4.14 (R6): a cell of a form modelCell does not know is left out here, so the generator stops on its line (modelCellStops)
+    if (shape === 'unknown') continue;
+    out.push({ id: ids[0], ...(qualifier ? { qualifier } : {}), retirementText: rm[1], replacement: rm[3].replace(/`/g, ''), note, section, line: ln.trim() });
   }
   return out;
 }
@@ -780,7 +835,9 @@ export function modelCell(cell) {
   const ids = [...c.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
   if (ids.length === 0) return { shape: 'none', ids };
   if (ids.length === 1) return { shape: 'one', ids };
-  if (/^`[^`]+` ?\( ?`[^`]+` ?\)[^`]*$/.test(c)) return { shape: 'qualified', ids: [ids[0]], qualifier: ids[1] };
+  // 0.4.14 (R6): a parenthesised span that begins with the id is a snapshot of it, not a qualifier ("`gpt-x` (`gpt-x-2027-01-01`)"):
+  // unknown, so the generator stops (until 0.4.14 the snapshot was dropped without a word)
+  if (/^`[^`]+` ?\( ?`[^`]+` ?\)[^`]*$/.test(c) && !ids[1].startsWith(ids[0])) return { shape: 'qualified', ids: [ids[0]], qualifier: ids[1] };
   if (/^`[^`]+`(?: ?, ?`[^`]+`)+$/.test(c)) return { shape: 'list', ids };
   if (/^`[^`]+` ?\(including `[^`]+`(?:(?:,| and|, and) `[^`]+`)*[^`]*\)$/.test(c)) return { shape: 'including', ids };
   if (DISPLAY_CELL.test(c) && /^[^`]*`[^`]+`(?: ?, ?`[^`]+`)+\)[^`]*$/.test(c)) return { shape: 'display', ids };
@@ -802,7 +859,7 @@ export function modelCellStops(file, text) {
   const out = [];
   const add = (cell, table, line) => out.push(`the model cell "${cell}" under "${table}" is not a shape this version reads\n  row: ${line}`);
   if (file === 'google-deprecations.html') {
-    for (const r of googleTableRows(text))
+    for (const r of googleModelRows(text))
       if (!['none', 'one', 'qualified'].includes(modelCell(r.cells[0]).shape)) add(r.cells[0], `## ${r.h2 ?? ''}${r.h3 ? ` › ${r.h3}` : ''}`, googleRowCells(r).join(' | '));
   } else if (file === 'openai-deprecations.md') {
     for (const r of openaiTableRows(text)) {
@@ -865,7 +922,7 @@ export function tableIds(file, text) {
       for (const id of ids) out.push({ id, table, line: r.line, kind: model ? 'model' : 'feature' });
     }
   } else if (file === 'google-deprecations.html') {
-    for (const r of googleTableRows(text)) {
+    for (const r of googleModelRows(text)) {
       const { ids } = modelCell(r.cells[0]);
       const table = `## ${r.h2 ?? ''}${r.h3 ? ` › ${r.h3}` : ''}`;
       for (const id of ids) out.push({ id, table, line: googleRowCells(r).join(' | '), kind: 'model' });
@@ -935,7 +992,6 @@ function mdTables(lines) {
   }
   return tables;
 }
-const sameColumns = (a, b) => a.length === b.length && a.every((c, i) => c.toLowerCase() === b[i].toLowerCase());
 const cols = (c) => c.map((x) => `"${x}"`).join(', ');
 
 /** A markdown section whose first table has exactly these columns; `status` names a column every row must fill with a word. */
@@ -952,11 +1008,6 @@ function mdTableExpect(text, heading, columns, status) {
   }
   return [];
 }
-
-const GOOGLE_TABLE_HEADERS = [
-  ['Model', 'Release date', 'Shutdown date', 'Recommended replacement'],
-  ['Agent', 'Release date', 'Shutdown date', 'Recommended replacement'],
-];
 
 // ── 0.4.4 (R6): each page's own title, read where the page writes it ────
 /** A markdown page's front-matter `title:` (Anthropic's page carries its title there and has no "# " heading). */
@@ -1054,7 +1105,7 @@ export const PAGE_SHAPES = {
       'the title "Gemini deprecations" (its "# " heading)',
       // 0.4.12 (R2): the markup is named, so the next change of form is read from a refusal alone
       'its tables in one markup: `{% table %}` … `{% /table %}` with "* " cell lines (the form served until 2026-12-14), or `<table>` … `</table>` with one header row in each `<thead>` (the form served since 2026-12-15); never both',
-      'tables whose header row is "Model | Release date | Shutdown date | Recommended replacement" (or "Agent | …" with the same three columns after it), at least one of the first',
+      'tables whose header row is "Model | Release date | Shutdown date | Recommended replacement" (or "Agent | …" with the same three columns after it), at least one of the first; and (0.4.14) a table whose header row is "Feature or field | Deprecation date | Removal date | Recommended replacement", which names no model',
       'a "## " heading over every table',
       'a "### Deprecated models" heading',
     ],
@@ -1062,8 +1113,7 @@ export const PAGE_SHAPES = {
     expectedTitle: () => 'Gemini deprecations',
     name: (t) => `${t} page`,
     misses(text) {
-      const rows = googleTableRows(text);
-      const headers = rows.filter((r) => !/`/.test(r.cells[0] ?? ''));
+      const tables = googleTables(text);
       const out = [...titleMiss('Gemini deprecations', firstHeading(text))];
       // 0.4.12 (R1, R2): which table markup the page holds decides its form; both, or neither, is not this page
       const m = googleTableMarkups(text);
@@ -1073,11 +1123,15 @@ export const PAGE_SHAPES = {
       else if (m.heads.some((n) => n !== 1))
         out.push(`one header row in the \`<thead>\` of every \`<table>\` (found ${m.heads.map((n) => `${n}`).join(', ')} across ${m.html} tables)`);
       const markup = m.html && !m.markdoc ? ' (in the `<table>` markup it holds)' : m.markdoc && !m.html ? ' (in the `{% table %}` markup it holds)' : '';
-      if (!headers.some((r) => sameColumns(r.cells, GOOGLE_TABLE_HEADERS[0])))
-        out.push(`a table whose header row is ${cols(GOOGLE_TABLE_HEADERS[0])}${markup}`);
-      const odd = headers.find((r) => !GOOGLE_TABLE_HEADERS.some((h) => sameColumns(r.cells, h)));
+      if (!tables.some((t) => sameColumns(t.rows[0].cells, GOOGLE_MODEL_HEADERS[0])))
+        out.push(`a table whose header row is ${cols(GOOGLE_MODEL_HEADERS[0])}${markup}`);
+      // 0.4.14 (R1): a table's first row is its header, known or not (until 0.4.14 any row with no code mark in its first cell
+      // was read as one, and a first row with a code mark was not); in a table of models a later row with none is still odd
+      const odd = tables
+        .flatMap((t) => (t.kind === undefined ? [t.rows[0]] : t.kind === 'models' ? t.rows.filter((r) => !/`/.test(r.cells[0] ?? '')) : []))
+        .find((r) => googleTableKind(r.cells) !== 'models');
       if (odd) out.push(`a table header in the known columns (found ${cols(odd.cells)})`);
-      if (rows.length === 0 || rows.some((r) => !r.h2)) out.push('a "## " heading over every table');
+      if (tables.length === 0 || tables.some((t) => !t.rows[0].h2)) out.push('a "## " heading over every table');
       if (!/^### Deprecated models/m.test(text)) out.push('a "### Deprecated models" heading');
       return out;
     },
@@ -1186,7 +1240,7 @@ export function quoteStands(text, quote, table, what) {
 export function tableRowOn(text, quote) {
   if (TABLE_MEMO.text !== text) {
     TABLE_MEMO.text = text;
-    TABLE_MEMO.rows = new Set(googleTableRows(text).map((r) => googleRowCells(r).map((c) => matchForm(c)).join(' | ')));
+    TABLE_MEMO.rows = new Set(googleModelRows(text).map((r) => googleRowCells(r).map((c) => matchForm(c)).join(' | ')));
   }
   return TABLE_MEMO.rows.has(quote.split(' | ').map((c) => matchForm(c)).join(' | '));
 }
@@ -1201,6 +1255,49 @@ const TABLE_MEMO = { text: undefined, rows: new Set() };
 export function definitionOn(text, quote) {
   return keepsLinks(quote) ? quoteOnWithLinks(text, quote) : quoteOn(text, quote);
 }
+
+/**
+ * 0.4.14 (R6): the headings a ledger row keeps that its line does not sit under on its page any more — a Google row's section
+ * and an OpenAI row's table, a second row's heading, and the date heading of a release-notes entry: { what, url, heading, now },
+ * `now` the headings the same line sits under. [] when each stands. A line that is not on its page is `rowTests`' to say, not a
+ * heading's. The drift script alone asks this: a run of the check compares lines, never headings.
+ * @param {object} r a ledger row  @param {(url: string) => string | undefined} textOf the page's text, as pageTextOf gives it
+ */
+export function headingMisses(r, textOf) {
+  const out = [];
+  const add = (what, url, heading, now) => {
+    if (now.length && !now.includes(heading)) out.push({ what, url, heading, now: [...new Set(now)] });
+  };
+  /** The headings a table line sits under ("Gemini 4 models › Deprecated models"), each time it is on the page. */
+  const paths = (quote) => {
+    const text = textOf(r.url);
+    return text === undefined ? [] : (tableHeadings(pageFileOf(r.url), text).get(matchForm(quote)) ?? []);
+  };
+  if (isGoogleTableRow(r)) add('row', r.url, r.section, paths(r.quote));
+  if (r.table) add('row', r.url, r.table, paths(r.quote).map((p) => p.split(' › ')[0]));
+  if (r.secondRow) add('second', r.url, r.secondRow.heading, paths(r.secondRow.quote).map((p) => p.split(' › ').at(-1)));
+  for (const [what, url, heading, quote] of [
+    ['row', r.url, r.entryHeading, r.quote],
+    ['also', r.alsoUrl, r.alsoHeading, r.alsoQuote],
+  ]) {
+    const text = heading === undefined ? undefined : textOf(url);
+    if (text !== undefined) add(what, url, heading, text.split(/^## /m).slice(1).filter((e) => quoteOn(e, quote)).map((e) => headingText(e.split('\n')[0])));
+  }
+  return out;
+}
+/** Each table line of a page, in `matchForm`, with the headings it sits under; the last page's kept, so a page is read once for its rows. */
+function tableHeadings(file, text) {
+  if (HEADING_MEMO.text !== text) {
+    HEADING_MEMO.text = text;
+    HEADING_MEMO.by = new Map();
+    for (const t of tableIds(file, text)) {
+      const k = matchForm(t.line);
+      HEADING_MEMO.by.set(k, [...(HEADING_MEMO.by.get(k) ?? []), t.table.replace(/^## /, '')]);
+    }
+  }
+  return HEADING_MEMO.by;
+}
+const HEADING_MEMO = { text: undefined, by: new Map() };
 
 /** The pages a row rests on, each once, in order: its own page, then its second page when that is another page. */
 export function rowPages(r) {

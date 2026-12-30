@@ -68,14 +68,15 @@ describe('R1 — DeepSeek’s “Your First API Call” page is read at the addr
 // ── R2 ────────────────────────────────────────────────────────────────────
 describe('R2 — the ledger as read on 2026-11-24', () => {
   // 0.4.7 (Amendment A10): the ledger re-read on 2026-11-25 (until 0.4.7: 2026-11-24); the rows this file pins did not move
+  // 0.4.14: read again on 2026-12-29 (until 0.4.14: 2026-12-20)
   // 0.4.13: read again on 2026-12-20 (until 0.4.13: 2026-12-15; until 0.4.12: 2026-12-11)
-  it('every page the ledger rests on was read on 2026-12-20', () => {
-    expect([...new Set(LEDGER_SOURCES.map((s) => s.readAt.slice(0, 10)))]).toEqual(['2026-12-20']);
+  it('every page the ledger rests on was read on 2026-12-29', () => {
+    expect([...new Set(LEDGER_SOURCES.map((s) => s.readAt.slice(0, 10)))]).toEqual(['2026-12-29']); // 0.4.14: the re-read of 2026-12-29 (until 0.4.14: 2026-12-20)
   });
 
   it('`claude-opus-4-5-20251101` is deprecated, with the shutdown date and the replacement Anthropic’s page names', () => {
     const r = LEDGER.find((x) => x.id === 'claude-opus-4-5-20251101')!;
-    expect(r).toMatchObject({ provider: 'anthropic', word: 'deprecated', pageWord: 'Deprecated', announced: '2026-11-23', shutdown: '2027-01-22', dateText: 'January 22, 2027', replacement: 'claude-opus-5-5' });
+    expect(r).toMatchObject({ provider: 'anthropic', word: 'deprecated', pageWord: 'Deprecated', announced: '2026-11-23', shutdown: '2027-01-22', dateText: 'January 22, 2027', replacement: 'claude-opus-5-6 or claude-opus-5-5' }); // 0.4.14: two ids, read 2026-12-29 (until 0.4.14: 'claude-opus-5-5')
     expect(r.shutdownFloor).toBeUndefined();
     expect(r.quote).toBe('| claude-opus-4-5-20251101 | Deprecated | November 23, 2026 | January 22, 2027 |');
   });
@@ -84,7 +85,7 @@ describe('R2 — the ledger as read on 2026-11-24', () => {
     for (const [pages, tier] of [[READ, 'certain'], [OFFLINE, 'likely']] as const) {
       const [f, ...rest] = about(runCheck(ex(['claude-opus-4-5-20251101']), { pages, today: TODAY }).findings, 'claude-opus-4-5-20251101');
       expect(rest).toEqual([]);
-      expect(f!.title).toBe("On Anthropic's own API, `claude-opus-4-5-20251101` is deprecated and shuts down on 2027-01-22; its page names `claude-opus-5-5`");
+      expect(f!.title).toBe("On Anthropic's own API, `claude-opus-4-5-20251101` is deprecated and shuts down on 2027-01-22; its page names `claude-opus-5-6` or `claude-opus-5-5`"); // 0.4.14 (until 0.4.14: `claude-opus-5-5`)
       expect(f!.severity).toBe('yellow');
       expect(f!.confidence).toBe(tier);
     }

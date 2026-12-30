@@ -73,6 +73,7 @@ describe('0.4.2 R1 — the ledger, re-read from all four providers', () => {
       'openai:fine-tunes of the GPT-3.5 Turbo snapshots', // 0.4.7 (R4): read and checked, not printed
       'openai:fine-tunes of the October 2026 shutdown', // 0.4.7 (R4): quoted for a fine-tune of a base its link ties it to
       'openai:fine-tuning training on babbage-002 and davinci-002', // 0.4.7 (R4): read and checked, not printed
+      'openai:self-serve fine-tuning', // 0.4.14 (R5): quoted once on a card that holds a fine-tune
       'openai:shut down',
       'openai:the legacy fine-tunes endpoint', // 0.4.7 (R4): read and checked, not printed
     ]);

@@ -1136,6 +1136,35 @@ export function foundWords(c: Pick<Cliff, 'evidence'>): string {
 const FINE_TUNE = /^ft:([^:]+)(?::|$)/;
 
 /**
+ * 0.4.14 (R5): the sentence a fine-tune's line adds after its own: OpenAI's page, that its self-serve fine-tuning API shut down,
+ * quoted unless the page as read in this run no longer says it; and the clause of the basis that names the page. Undefined for a
+ * base that is not OpenAI's. It is about the API, not about the id: no flag and no level comes from it, and a card says it once
+ * (`runCheck`).
+ */
+function selfServeFineTuning(provider: string | undefined, pages: PageRead | undefined): { sentence: string; basis: string } | undefined {
+  const q = WORD_DEFINITION.openai?.['self-serve fine-tuning'];
+  const url = DEFINITION_PAGE.openai;
+  if (provider !== 'openai' || !q || !url) return undefined;
+  const st = definitionStateIn(pages, { provider, word: 'self-serve fine-tuning' });
+  const page = pageName(provider, url);
+  const when = st.state === 'unread' ? `as read ${sourceReadOn(url)}` : `read in this run (${minuteOf(st.at)} UTC)`;
+  return {
+    sentence: st.state === 'changed' ? `The sentence this version read on ${page} about self-serve fine-tuning is not on it as read in this run.` : `${page}: “${printedText(q)}”`,
+    basis: `; ${page}, for the sentence on self-serve fine-tuning, ${when}: ${url}`,
+  };
+}
+
+/** 0.4.14 (R5): the sentence on self-serve fine-tuning is kept on the first finding of a card that has it, and removed from the others. */
+function saySelfServeOnce(findings: Finding[], pages: PageRead | undefined): void {
+  const s = selfServeFineTuning('openai', pages);
+  if (!s) return;
+  for (const f of findings.filter((x) => x.detail.includes(` ${s.sentence}`)).slice(1)) {
+    f.detail = f.detail.replace(` ${s.sentence}`, () => '');
+    f.basis = f.basis.replace(s.basis, () => '');
+  }
+}
+
+/**
  * R5: the base's lifecycle line, for a fine-tune of it. Always Likely: the link from the fine-tune to its base is this
  * check's reading of the id, and the line says so, as the release-notes line does. The catalog is not consulted for
  * limits or price (the profile stays empty, so no request-shape check runs), and the line says that too.
@@ -1251,11 +1280,13 @@ function analyseFineTune(
     title = at === -1 ? `${isA}: ${baseTitle}` : `${line.title.slice(0, at)}${on}${isA}, and for the base, ${baseTitle}`;
   }
   const rest = line.detail.replace(' The catalog has no entry for it, so its limits and price were not checked.', '').replace(/^The catalog has no entry for it, so its limits and price were not checked\.\s*/, '');
+  const selfServe = selfServeFineTuning(provider, opts.pages); // 0.4.14 (R5)
   const fineLine: Line = {
     ...line,
     title,
     confidence: 'likely',
-    detail: [link, ftSentence, notChecked, rest].filter(Boolean).join(' '),
+    detail: [link, ftSentence, selfServe?.sentence, notChecked, rest].filter(Boolean).join(' '),
+    basis: selfServe && !line.basis.includes(DEFINITION_PAGE.openai!) ? `${line.basis}${selfServe.basis}` : line.basis,
   };
   return out([provider ? placeLine(fineLine, provider, st, opts.pages) : fineLine]);
 }
@@ -1628,6 +1659,7 @@ export function runCheck(extract: Extract, opts: EngineOptions = {}): CheckResul
     .map((f, i) => ({ f, i, r: contextRank(f) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.f);
+  saySelfServeOnce(ordered, opts.pages);
 
   return {
     findings: ordered,

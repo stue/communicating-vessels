@@ -39,6 +39,9 @@
  * 0.4.8 (R5): a row's `notice` (the page's notice above it) is checked on the row's page like its quote, with the link
  * strip (src/ledger-check.mjs `quoteStands`, what 'notice'); a notice not on its page moves its row, printed as `ledger
  * notice`. The line before the summary counts them: `N notices moved — M notices checked of K` (K: the rows that carry one).
+ * 0.4.14 (R6): the heading a row keeps (its section or table, its second row's heading, its release-notes entry's date) is
+ * compared with the heading its line sits under now (src/ledger-check.mjs `headingMisses`); one that differs moves its row,
+ * printed as `ledger heading` with `page now, heading:`. A card prints these headings. A row whose line moved is said by its line.
  * Exit 0: nothing moved and every row was checked · 1: a row or a definition moved · 2: a page
  * was not saved (or not the page this version reads), so some rows were not checked (never reported
  * as 0 moved), or a usage error.
@@ -48,7 +51,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, definitionOn, googleTableRows, googleRowCells, modelCell } from '../src/ledger-check.mjs';
+import { PAGE_URL, pageFileOf, pageTextOf, pageShapeMisses, rowTests, quoteStands, definitionOn, headingMisses, googleModelRows, googleRowCells, modelCell } from '../src/ledger-check.mjs';
 
 const args = process.argv.slice(2);
 const arg = (n) => {
@@ -179,7 +182,7 @@ function currentLines(row) {
     if (!out.includes(f)) out.push(f);
   };
   if (url === PAGE_URL.google) {
-    for (const r of googleTableRows(text).filter((t) => modelCell(t.cells[0]).ids.includes(id)))
+    for (const r of googleModelRows(text).filter((t) => modelCell(t.cells[0]).ids.includes(id)))
       add(`${googleRowCells(r).join(' | ')}   (${r.h2}${r.h3 ? ` › ${r.h3}` : ''})`);
   }
   const e = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -221,7 +224,8 @@ for (const r of ROWS) {
   }
   if (missing) continue;
   checked++;
-  if (gone.length) moved.push({ r, gone });
+  const headings = headingMisses(r, pageText); // 0.4.14 (R6)
+  if (gone.length || headings.length) moved.push({ r, gone, headings });
 }
 
 let defsMoved = 0;
@@ -254,7 +258,7 @@ try {
 const t = Object.values(times).filter(Boolean).sort();
 console.log(`pages: ${PAGES}${t.length ? ` — read ${t[0]}${t.at(-1) !== t[0] ? ` … ${t.at(-1)}` : ''}` : ''}`);
 console.log('');
-for (const { r, gone } of moved) {
+for (const { r, gone, headings } of moved) {
   console.log(`MOVED ${r.provider} ${r.id} — ${r.url}`);
   for (const g of gone) {
     // 0.4.7 (R3): a row's second row on the same page is checked like its first
@@ -262,6 +266,11 @@ for (const { r, gone } of moved) {
       g.what === 'quote' ? 'ledger' : g.what === 'notice' ? 'ledger notice' : g.what === 'second' ? 'ledger, second row' : g.what === 'note' ? 'ledger note' : `ledger, also ${g.url}`;
     console.log(`  ${label} (read ${g.what === 'also' ? r.alsoReadOn ?? r.readOn : r.readOn}): ${flat(g.quote)}`);
   }
+  for (const h of headings) {
+    console.log(`  ledger heading${h.what === 'second' ? ', second row' : h.what === 'also' ? `, also ${h.url}` : ''} (read ${h.what === 'also' ? r.alsoReadOn ?? r.readOn : r.readOn}): ${h.heading}`);
+    for (const n of h.now) console.log(`  page now, heading: ${n}`);
+  }
+  if (gone.length === 0) continue; // the line itself stands
   const now = currentLines(r) ?? [];
   if (now.length === 0) console.log(`  page now: the page no longer names \`${r.id}\``);
   for (const l of now) console.log(`  page now: ${l}`);

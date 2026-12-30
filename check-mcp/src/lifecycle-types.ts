@@ -58,6 +58,8 @@ export type DefinitionWord =
   | 'fine-tunes of the October 2026 shutdown'
   /** 0.4.7 (R4): four more of OpenAI's sentences about fine-tuned models, read and checked on their page, not printed. */
   | 'existing fine-tuned models'
+  /** 0.4.14 (R5): OpenAI's sentence that its self-serve fine-tuning API shut down; quoted once on a card that holds a fine-tune of a model of OpenAI's. */
+  | 'self-serve fine-tuning'
   | 'fine-tuning training on babbage-002 and davinci-002'
   | 'fine-tunes of the GPT-3.5 Turbo snapshots'
   | 'the legacy fine-tunes endpoint'

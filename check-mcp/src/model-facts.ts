@@ -82,12 +82,16 @@ function billedAt(row: LedgerRow | undefined, noticeShown: boolean): string {
 
 /**
  * Where the page says requests to the id route. 0.4.13: where its sentence limits the route to existing projects, those requests,
- * as the card's title says it (from its date, while that is ahead of the lookup); every other routed row as before.
+ * as the card's title says it: from its date, until that has passed; 0.4.14 (R6), once a date the read still looked forward to has
+ * passed, as the page's date with its distance (until 0.4.14 "are routed", which the page had not said); every other routed row as before.
  */
 function routedTo(r: LedgerRow, today: string): string {
   if (!r.routesTo) return '';
   if (!routesExistingProjectsOnly(r)) return ` · requests routed to: ${r.routesTo}`;
-  return r.shutdown && daysUntil(today, r.shutdown) > 0
+  const ahead = r.shutdown !== undefined && r.shutdown >= r.readOn;
+  if (ahead && daysUntil(today, r.shutdown!) < 0)
+    return ` · its page gives ${r.shutdown}, ${distanceWords(today, r.shutdown!).replace(/this run$/, 'this lookup')}, as the day requests from existing projects route to \`${r.routesTo}\``;
+  return ahead
     ? ` · from ${r.shutdown} requests from existing projects route to \`${r.routesTo}\``
     : ` · requests from existing projects are routed to \`${r.routesTo}\``;
 }
