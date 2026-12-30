@@ -472,9 +472,11 @@ describe('R6 (4) — the drift check compares the heading a row sits under', () 
     expect(second.stdout).toContain('  ledger heading, second row (read 2026-11-16): Live 9 models\n  page now, heading: Live models\n');
     expect(second.stdout).toMatch(/\n1 row moved \(google 1\) — /);
     const line = '| Jan 1, 2025   | `gpt-old-a`               | `gpt-mini-b`       | Jan 1, 2024  |\n';
+    // 0.4.15 (fix pass 2): under one of the two headers OpenAI's tables of models have; by any other the drift script now stops on
+    // the table (until 0.4.15 here: "Shutdown date | Affected model | Notice | Date")
     const past = drift(
       { file: O, from: line, to: '' },
-      { file: O, from: '\nFine-tuned versions of the models listed above', to: `\n| Shutdown date | Affected model | Notice | Date |\n| --- | --- | --- | --- |\n${line}\nFine-tuned versions of the models listed above` },
+      { file: O, from: '\nFine-tuned versions of the models listed above', to: `\n| Shutdown date | Affected model or feature | Listed replacement | Notice date |\n| --- | --- | --- | --- |\n${line}\nFine-tuned versions of the models listed above` },
     );
     expect(past.stdout).toContain('MOVED openai gpt-old-a — ');
     expect(past.stdout).toContain('  ledger heading (read 2026-11-16): Past deprecations\n  page now, heading: Upcoming deprecations\n');

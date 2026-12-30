@@ -414,7 +414,8 @@ describe('R7 — the share path says what it stores', () => {
 });
 
 describe('R9 — version, changelog, readme', () => {
-  it('the changelog opens on 0.4.14; the version field moved with it', () => {
+  it('the changelog opens on 0.4.15; the version field moved with it', () => {
+    // 0.4.15 (R6): the builder moved the field and the changelog's first row together (until 0.4.15: 0.4.14)
     // 0.4.14 (R8): the builder moved the field and the changelog's first row together (until 0.4.14: 0.4.13)
     // 0.4.13 (R9): the builder moved the field and the changelog's first row together (until 0.4.13: 0.4.12)
     // 0.4.12 (R9): the builder moved the field and the changelog's first row together (until 0.4.12: 0.4.11)
@@ -423,7 +424,7 @@ describe('R9 — version, changelog, readme', () => {
     // 0.4.9 (R7): the work block that built 0.4.9 may not write the version field of package.json (its close refuses it), so
     // the seat moved the field to 0.4.9 with this line on 2026-12-03, before the publish (was: the field stays 0.4.8 until the seat moves it, with this line, before the publish) (until 0.4.9 the field and the
     // changelog's first row were moved together: 0.4.8, R8; until 0.4.8: 0.4.7; until 0.4.7: 0.4.6; until 0.4.6: 0.4.5)
-    expect(pkg.version).toBe('0.4.14');
+    expect(pkg.version).toBe('0.4.15');
     const log = readFileSync(join(PKG_DIR, 'CHANGELOG.md'), 'utf8');
     // 0.4.4 Amendment B2: dated the day the ledger was read and the release ships (0.4.7: the ledger read 2026-11-25; 0.4.6: 2026-11-24; 0.4.5: 2026-11-20)
     // 0.4.8: the day the ledger was rebuilt with the notices, from the pages read 2026-11-25; Google's deprecations page read
@@ -432,9 +433,10 @@ describe('R9 — version, changelog, readme', () => {
     // 0.4.10: the day the door line was built; the ledger is unchanged (until 0.4.10: '## 0.4.9 — 2026-12-03')
     // 0.4.11: the day the ledger was read again, 2026-12-11 (until 0.4.11: '## 0.4.10 — 2026-12-08')
     // 0.4.12: the day the ledger was read again, 2026-12-15 (until 0.4.12: '## 0.4.11 — 2026-12-11')
+    // 0.4.15: the day set for the release; the ledger is unchanged (until 0.4.15: '## 0.4.14 — 2026-12-30')
     // 0.4.14: the day the ledger was read again, 2026-12-29 (until 0.4.14: '## 0.4.13 — 2026-12-20')
     // 0.4.13: the day the ledger was read again, 2026-12-20 (until 0.4.13: '## 0.4.12 — 2026-12-15')
-    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.14 — 2026-12-30');
+    expect(log.split('\n').find((l) => l.startsWith('## '))).toBe('## 0.4.15 — 2026-12-30');
   });
 
   it("the README's example card is this build's output on the stored example extract, byte for byte", async () => {

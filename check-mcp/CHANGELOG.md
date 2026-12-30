@@ -1,5 +1,20 @@
 # @warmdrift/kgauto-check — changelog
 
+## 0.4.15 — 2026-12-30
+
+**On the day a provider adds a table to its deprecations page, the check goes on reading the tables it knows.** Until now one table with a header it had not seen made it set the whole page aside. That happened when Google added a table of features and fields between 2026-12-28 and 2026-12-29: 0.4.13 said of every model it knows from that page that the page was *"not read in this run"*, until a new release knew the table.
+
+Requires `@warmdrift/kgauto-compiler@2.0.0-alpha.147`, exactly (unchanged). The ledger is unchanged too, as read on 2026-12-29 (340 rows). On a day when no page holds an unknown table, every card and lookup reads as it did on 0.4.14.
+
+On a day when one does:
+
+- **A model whose lines all stand in tables the check knows is reported as usual,** from the page as read in that run.
+- **One line names the table that was not read,** by its header as the page has it, on every card and in every `--model-facts` lookup: *"Google's Gemini deprecations page holds a table this version of the check does not read, under the header “…”; rows it may hold are not in this run."* No model, date or replacement is taken from that table.
+- **A model that none of the known tables shows is *not read in this run*.** The provider may have moved it into the new table, so the check gives its row as it last read it, with the day, and does not say that the page has changed or what became of the model. The same holds for a model that a known table does show, when another of its lines stands, as it was last read, in the table that was not read: Anthropic's page, for one, gives a model a line for its status and a line for its retirement. A line of such a model that is nowhere on the page as it was last read is a change, and the check says so.
+- **OpenAI's and Anthropic's deprecations pages are read the same way.** Until now a new table on either was passed over without a word, and a model moved into it was said to be *"no longer on"* the page.
+- **The page is still set aside as a whole** when its title has changed, when a table of models the check knows has a changed header or a row it cannot read, or when the page does not answer. (Anthropic's page has one table for each past retirement: where the header of only one of them changes, that table is the one named as not read.)
+- **For anyone who builds the ledger:** the generator, the drift check and the two sweeps still stop on a table they do not know, and print its header. They now do so on OpenAI's and Anthropic's pages as well as on Google's.
+
 ## 0.4.14 — 2026-12-30
 
 **The check reads Google's deprecations page again. Between 2026-12-28 and 2026-12-29 Google added a table to it, of features and fields it is retiring, and since then 0.4.13 has said of every model it knows from that page that the page was *"not read in this run (not the page this version reads)"*, and has shown the page as it was on 2026-12-20.** Nothing 0.4.13 said of Google's models was made up; it was nine days old, and said so. This release knows the new table, and the ledger is read again from the providers' pages as they read on 2026-12-29 (19:38 UTC; 340 rows).

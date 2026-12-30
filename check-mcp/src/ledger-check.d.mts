@@ -73,7 +73,8 @@ export declare function tableIds(file: string, text: string): { id: string; tabl
 
 export interface PageShape {
   expects: string[];
-  misses(text: string, file?: string): string[];
+  /** 0.4.15: `text` without the tables this version does not read, `whole` with them. */
+  misses(text: string, file?: string, whole?: string): string[];
   /** 0.4.4 (R6): the page's own title, read where the page writes it. */
   title(text: string): string | undefined;
   /** 0.4.4 (R6): the title this version expects of the page (part of its shape). */
@@ -84,7 +85,12 @@ export interface PageShape {
 export declare const PAGE_SHAPES: Record<string, PageShape>;
 export declare const OPENAI_MODEL_TITLE: Record<string, string>;
 export declare function pageShapeOf(file: string): PageShape | undefined;
+/** 0.4.15 (R5): what the generator, the drift script and the sweeps ask; a table this version does not read is a miss. */
 export declare function pageShapeMisses(file: string, text: string): string[];
+/** 0.4.15 (R1): the tables of a page that this version does not read, each by its header as the page has it ([] when it has none), its first row and its lines. */
+export declare function tablesNotRead(file: string, text: string): { header: string[]; first: string[]; rows: string[][]; h2: string | null; h3: string | null; from: number; to: number }[];
+/** 0.4.15 (R1, R4): a page as a run of the check reads it — its text without those tables, and their headers — or the pieces of its shape it lacks. */
+export declare function pageForRun(file: string, text: string, rows?: readonly { url: string; quote: string; section?: string }[]): { missing: string[]; text: string; tables: string[][]; whole: string };
 export declare function pageTitleOf(file: string, text: string): string | undefined;
 export declare function pageNameOf(file: string, title: string | undefined): string;
 
@@ -99,6 +105,8 @@ export interface QuotedRow {
   secondRow?: { quote: string };
   /** 0.4.8 (R5): the notice above the row, checked on the row's page like its quote. */
   notice?: string;
+  /** 0.4.15 (R3): the row was matched by its cell's display name, so the page shows the model by the snapshots of that cell. */
+  matchedBy?: string;
 }
 export interface RowTest {
   url: string;
@@ -116,7 +124,13 @@ export declare function headingMisses(
 export declare function rowPages(r: QuotedRow): string[];
 export declare function quoteStands(text: string, quote: string, table: boolean, what?: RowTest['what']): boolean;
 
-export type PageAnswer = { ok: true; text: string; at: string } | { ok: false; reason: string };
+/** 0.4.15 (R3): why a row was not read in a run that read its page, in the card's words. */
+export declare const ROW_NOT_SEEN: string;
+export declare const LINE_NOT_READ: string;
+/** 0.4.15 (R3): which part of a model was not read, by the reason; undefined when the page itself was not. */
+export declare function modelPartNotRead(reason: string): 'row' | 'line' | undefined;
+/** 0.4.15: `tables`, the headers of the page's tables this version does not read, which `text` is without; `whole`, the text with them. */
+export type PageAnswer = { ok: true; text: string; at: string; tables?: string[][]; whole?: string } | { ok: false; reason: string };
 /** 0.4.4 (R4): a page a row rests on that was read in this run, and whether it still carries its part of the row. */
 export interface PageReadForRow {
   url: string;

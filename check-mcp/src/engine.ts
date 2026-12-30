@@ -61,7 +61,8 @@ import {
   type Resolution,
 } from './lifecycle.js';
 import type { LedgerRow, DefinitionWord } from './lifecycle-types.js';
-import { rowPages, unlinked, unanchored, fineTuneNoteTies, noticeHolds, routesExistingProjectsOnly } from './ledger-check.mjs';
+import { rowPages, unlinked, unanchored, fineTuneNoteTies, noticeHolds, routesExistingProjectsOnly, modelPartNotRead, ROW_NOT_SEEN, LINE_NOT_READ } from './ledger-check.mjs';
+import { LEDGER_SOURCES } from './lifecycle-ledger.js';
 import {
   unreadAll,
   NOT_READ_BY_CALLER,
@@ -70,6 +71,7 @@ import {
   pagesCount,
   lastReadAt,
   readInThisRun,
+  pagesWithTablesNotRead,
   NOT_THE_PAGE,
   type PageRead,
   type RowState,
@@ -203,6 +205,21 @@ export function destinationSentence(
         : `This check ran on your machine and made no network request (${switchName(surface)}): ${bundled}`
       : `This check ran on your machine and read no provider page in this run: ${bundled}`;
   return `${head} ${last ?? 'Nothing was uploaded; no rows were written anywhere.'}`;
+}
+
+/**
+ * 0.4.15 (R2): one sentence for each provider whose page held a table this version does not read — the page by its title, the
+ * table by its header as the page has it, and that rows it may hold are not in this run. Nothing else of the table is said. The
+ * card's footer prints it after what the run read; the lookup above its last line.
+ */
+export function tablesNotReadSentences(read: PageRead): string[] {
+  return pagesWithTablesNotRead(read).map(({ url, tables }) => {
+    const provider = LEDGER_SOURCES.find((s) => s.url === url)?.provider ?? 'the provider';
+    const headers = [...new Set(tables.filter((h) => h.length > 0).map((h) => `“${cutQuote(h.map(printedText).join(' | '))}”`))];
+    const one = tables.length === 1;
+    const under = headers.length ? `, under the header${headers.length === 1 ? '' : 's'} ${andList(headers)}` : ', with no header row';
+    return `${pageName(provider, url)} holds ${one ? 'a table' : `${tables.length} tables`} this version of the check does not read${under}; rows ${one ? 'it' : 'they'} may hold are not in this run.`;
+  });
 }
 
 const defaultResolve = (id: string) => ({ canonical: resolveModelAlias(id), profile: tryGetProfile(id) });
@@ -373,10 +390,22 @@ function stateWords(
     };
   const notRead = st.notRead ?? urls.map((url) => ({ url, reason: st.reason }));
   const read = st.read ?? [];
+  // 0.4.15 (R3): the page was read and this model's row, or one of its lines, was not; every other page here was not read at all
+  const unseen = notRead.filter((n) => modelPartNotRead(n.reason));
+  const others = notRead.filter((n) => !modelPartNotRead(n.reason));
+  const part = unseen.length && modelPartNotRead(unseen[0]!.reason) === 'line' ? "one of this model's lines" : "this model's row";
   const days = daysBefore(today, row.readOn);
   if (read.length === 0) {
     const N = pagesName(row.provider, notRead.map((n) => n.url));
     const many = notRead.length > 1;
+    if (unseen.length)
+      return {
+        titlePrefix: '',
+        tail:
+          `This is ${N} as this version of the check read ${many ? 'them' : 'it'} on ${row.readOn}, ${days}; ${part}${many ? ` on ${pagesName(row.provider, unseen.map((n) => n.url))}` : ''} was not read in this run (${unseen[0]!.reason})` +
+          `${others.length ? `, and ${pagesName(row.provider, others.map((n) => n.url))} ${others.length > 1 ? 'were' : 'was'} not read (${[...new Set(others.map((n) => n.reason))].join('; ')})` : ''}.`,
+        basis: `${N} as read ${row.readOn}: ${at(urls)}`,
+      };
     const reasons = [...new Set(notRead.map((n) => n.reason))];
     const why = reasons.length === 1 ? reasons[0] : notRead.map((n) => `${pageName(row.provider, n.url)}: ${n.reason}`).join('; ');
     return {
@@ -387,7 +416,7 @@ function stateWords(
   }
   // R4: one page read in this run, another not — the sentence and the basis name each.
   const R = pagesName(row.provider, read.map((r) => r.url));
-  const N = pagesName(row.provider, notRead.map((n) => n.url));
+  const N = `${unseen.length ? `${part} on ` : ''}${pagesName(row.provider, notRead.map((n) => n.url))}`;
   const t = minuteOf(read.map((r) => r.at).sort().at(-1)!);
   const stands = read.every((r) => r.stands);
   const was = (n: number) => (n > 1 ? 'were' : 'was');
@@ -399,6 +428,11 @@ function stateWords(
       `for ${notRead.length > 1 ? 'those pages' : 'that page'}, this is what this version of the check read on ${row.readOn}, ${days}.`,
     basis: `${R}, read in this run (${t} UTC): ${at(read.map((r) => r.url))}; ${N}, not read in this run, as read ${row.readOn}: ${at(notRead.map((n) => n.url))}`,
   };
+}
+
+/** 0.4.15 (R3): what of this model was not read in a run that read its page, beside a table this version does not read: its row, one of its lines, or nothing. */
+function partNotRead(st: RowState | undefined): 'row' | 'line' | undefined {
+  return st?.state === 'unread' ? st.notRead?.map((n) => modelPartNotRead(n.reason)).find((p) => p !== undefined) : undefined;
 }
 
 /** 0.4.6 Amendment B4: the words stateWords gives a line that rests on a page not read in this run. */
@@ -698,12 +732,17 @@ function ledgerLine(a: {
       title = `${on} is scheduled for shutdown not before ${floor ?? date}${floorPassed(floor ?? date) ? `, ${ago((floor ?? date)!)}` : ''}`;
       break;
     case 'listed': {
+      // 0.4.15 (R3): a row not seen beside a table this version does not read is said by the heading it stood under, never as
+      // "among its current models"
+      const unseen = partNotRead(a.state) !== undefined;
       // 0.4.2 Amendment A1: the page lists the id with no date and no deprecation word — said in the page's own words.
       // Amendment B1: what the model is, by the heading its row sits under (the row's `section`), never guessed from the id.
       const h3 = row.section?.split(' › ')[1];
       const among =
         h3 === undefined
-          ? 'among its current models'
+          ? unseen
+            ? `under its heading “${row.section}”`
+            : 'among its current models'
           : /^Preview models/i.test(h3)
             ? 'among its preview models'
             : /^Preview agents/i.test(h3)
@@ -1810,6 +1849,11 @@ export function renderCard(
             ? 'The other one is not flagged by its provider.'
             : `No provider flags the other ${models.length - unknown}.`,
       );
+    // 0.4.15 (R3): that no provider flags an id is as its row was last read, where this run did not see the row
+    const parts = flagged === 0 ? models.flatMap((m) => (analyses.get(m)?.row ? (partNotRead(rowStateIn(read, analyses.get(m)!.row!.id)) ?? []) : [])) : [];
+    const unseen = parts.length;
+    if (unseen > 0)
+      sentences.push(`${models.length === 1 ? (parts[0] === 'line' ? 'One of its lines was' : 'Its row was') : unseen === 1 ? '1 row was' : `${unseen} rows were`} not read in this run, so that is as the page was read on ${LEDGER_READ_ON}.`);
     if (stated && flagged > 0) {
       const ks = CONTEXT_ORDER.map((o) => o ?? 'unstated').filter((k) => (byCtx.get(k) ?? 0) > 0);
       if (flagged === 1) {
@@ -1870,8 +1914,15 @@ export function renderCard(
   lines.push('---');
   if (saysCatalog) lines.push(`*${CATALOG_SENTENCE}*`);
   // 0.4.6 Amendment B4: the footer counts the lines that say a page was not read in this run (stateWords' sentences)
-  const saying = findings.filter((f) => NOT_READ_SAID.test(`${f.detail} ${f.basis}`)).length;
+  // 0.4.15 (R3): a line whose page was read beside a table this version does not read is not one of them, unless it also rests
+  // on a page that was not
+  const missedReasons = read.pages.flatMap((p) => (p.ok ? [] : [p.reason]));
+  const saying = findings
+    .map((f) => `${f.detail} ${f.basis}`)
+    .filter((t) => NOT_READ_SAID.test(t) && (![ROW_NOT_SEEN, LINE_NOT_READ].some((r) => t.includes(r)) || missedReasons.some((r) => t.includes(r)))).length;
   lines.push(`*${destinationSentence(read, share, extra.surface ?? 'cli', saying)}*`);
+  // 0.4.15 (R2): once for each provider, whatever the card holds
+  for (const s of tablesNotReadSentences(read)) lines.push(`*${s}*`);
   // 0.4.3 (R2): the age sentence only when a provider line on the card is not from a page read in this run.
   const notConfirmed = [...analyses.values()].some((a) => a.row && rowStateIn(read, a.row.id).state !== 'confirmed');
   const age = notConfirmed ? ageSentence(today) : undefined;

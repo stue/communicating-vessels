@@ -371,25 +371,38 @@ const sameColumns = (a, b) => a.length === b.length && a.every((c, i) => c.toLow
 
 /**
  * 0.4.14 (R1): the one place that says which of Google's tables are tables of models, by the table's header row: 'models';
- * 'fields', a known table that names no model; undefined, a header in neither list, and the page is refused (`PAGE_SHAPES`).
+ * 'fields', a known table that names no model; undefined, a header in neither list: a table this version does not read
+ * (0.4.15: `tablesNotRead`; until 0.4.15 the page was refused on it, in a run of the check too).
  * @param {string[]} header the table's first row
  */
 const googleTableKind = (header) =>
   GOOGLE_MODEL_HEADERS.some((h) => sameColumns(header, h)) ? 'models' : GOOGLE_FIELD_HEADERS.some((h) => sameColumns(header, h)) ? 'fields' : undefined;
 
-/** 0.4.14 (R1): Google's deprecations page, table by table: { kind, rows } — `rows` its header row first, each { h2, h3, cells }. */
+/**
+ * 0.4.14 (R1): Google's deprecations page, table by table: { kind, rows } — `rows` its header row first, each { h2, h3, cells }.
+ * 0.4.15: a table with no row at all is not among them.
+ */
 export function googleTables(dep) {
+  return googleTableBlocks(dep).flatMap(({ kind, rows }) => (rows.length ? [{ kind, rows }] : []));
+}
+
+/**
+ * 0.4.15 (R1): every table markup on Google's page: { kind, rows, h2, h3, from, to, head } — `from` and `to` its first and last line
+ * in the text, `head` how many rows its `<thead>` held (undefined for the markup of 2026-12-14), `rows` [] for an empty table.
+ */
+function googleTableBlocks(dep) {
   const lines = dep.split('\n');
   let h2 = null;
   let h3 = null;
   let table = null;
+  let from = 0;
   let cur = [];
   const tables = [];
   const endRow = () => {
     if (cur.length) table.push({ h2, h3, cells: cur });
     cur = [];
   };
-  for (const ln of lines) {
+  for (const [i, ln] of lines.entries()) {
     if (ln.startsWith('## ')) {
       h2 = headingText(ln.slice(3));
       h3 = null;
@@ -401,13 +414,15 @@ export function googleTables(dep) {
     }
     if (ln.startsWith('{% table')) {
       table = [];
+      from = i;
       cur = [];
       continue;
     }
     if (table === null) continue;
     if (ln.startsWith('{% /table')) {
       endRow();
-      if (table.length) tables.push({ kind: googleTableKind(table[0].cells), rows: table });
+      const head = /head="(\d+)"/.exec(lines[from])?.[1];
+      tables.push({ kind: table.length ? googleTableKind(table[0].cells) : undefined, rows: table, h2, h3, from, to: i, head: head === undefined ? undefined : Number(head) });
       table = null;
       continue;
     }
@@ -769,6 +784,14 @@ export function anthropicHistoryRows(text) {
   return out;
 }
 
+/** The part of OpenAI's page a line stands in, from the line and the part above it: 'upcoming', 'past', or null where no table is read. */
+function openaiPart(ln, part) {
+  if (ln.startsWith('## Upcoming deprecations')) return 'upcoming';
+  if (ln.startsWith('## Past deprecations')) return 'past';
+  if (ln.startsWith('### Plain-text aliases')) return null;
+  return ln.startsWith('## ') && !/deprecations/i.test(ln) ? null : part;
+}
+
 /**
  * OpenAI's deprecations tables (under "## Upcoming deprecations" and "## Past deprecations"), each data row as the
  * generator reads it: { part, section, header, cells, line } — `header` the table's column names in lower case,
@@ -783,10 +806,7 @@ export function openaiTableRows(text) {
   // 2026-12-14); the line and its cells are read without it, so a cell still begins with its id and the generator stores
   // the line without it
   for (const ln of unanchored(text).split('\n')) {
-    if (ln.startsWith('## Upcoming deprecations')) part = 'upcoming';
-    else if (ln.startsWith('## Past deprecations')) part = 'past';
-    else if (ln.startsWith('### Plain-text aliases')) part = null;
-    else if (ln.startsWith('## ') && !/deprecations/i.test(ln)) part = null;
+    part = openaiPart(ln, part);
     if (!part) continue;
     if (ln.startsWith('### ') || ln.startsWith('#### ')) {
       section = ln.replace(/^#+\s*/, '').trim();
@@ -993,6 +1013,8 @@ function mdTables(lines) {
   return tables;
 }
 const cols = (c) => c.map((x) => `"${x}"`).join(', ');
+/** The miss for a table header, or a row in a header's place, that this version does not know, in words. */
+const headerMiss = (cells) => `a table header in the known columns (found ${cells.length ? cols(cells) : 'none'})`;
 
 /** A markdown section whose first table has exactly these columns; `status` names a column every row must fill with a word. */
 function mdTableExpect(text, heading, columns, status) {
@@ -1065,8 +1087,8 @@ export const PAGE_SHAPES = {
     misses(text) {
       return [
         ...titleMiss('Deprecations', firstHeading(text)),
-        ...mdTableExpect(text, 'Upcoming deprecations', ['Shutdown date', 'Affected model', 'Status', 'Recommended replacement', 'Notice date'], 'Status'),
-        ...mdTableExpect(text, 'Past deprecations', ['Shutdown date', 'Affected model or feature', 'Listed replacement', 'Notice date']),
+        ...mdTableExpect(text, 'Upcoming deprecations', OPENAI_READ[0], 'Status'),
+        ...mdTableExpect(text, 'Past deprecations', OPENAI_READ[1]),
       ];
     },
   },
@@ -1108,15 +1130,18 @@ export const PAGE_SHAPES = {
       'tables whose header row is "Model | Release date | Shutdown date | Recommended replacement" (or "Agent | …" with the same three columns after it), at least one of the first; and (0.4.14) a table whose header row is "Feature or field | Deprecation date | Removal date | Recommended replacement", which names no model',
       'a "## " heading over every table',
       'a "### Deprecated models" heading',
+      '0.4.15: a table with any other header is not read; it stops the generator and the drift script, and a run of the check reads the rest of the page, unless the table is one of models with its header changed',
     ],
     title: firstHeading,
     expectedTitle: () => 'Gemini deprecations',
     name: (t) => `${t} page`,
-    misses(text) {
+    misses(text, _file, whole = text) {
+      // 0.4.15 (R1): `text` is the page without the tables this version does not read (`pageShapeMisses`, `pageForRun`)
       const tables = googleTables(text);
       const out = [...titleMiss('Gemini deprecations', firstHeading(text))];
       // 0.4.12 (R1, R2): which table markup the page holds decides its form; both, or neither, is not this page
-      const m = googleTableMarkups(text);
+      // (0.4.15: of the tables this version reads; of every table when it reads none, so the refusal still names the markup)
+      const m = googleTableMarkups(tables.length ? text : whole);
       const found = `found ${m.markdoc} \`{% table %}\` and ${m.html} \`<table>\``;
       if (m.markdoc && m.html) out.push(`tables in one markup, \`{% table %}\` (the form of 2026-12-14) or \`<table>\` (the form of 2026-12-15), not both (${found})`);
       else if (!m.markdoc && !m.html) out.push(`a table in \`{% table %}\` markup (the form of 2026-12-14) or \`<table>\` markup (the form of 2026-12-15) (found neither)`);
@@ -1125,12 +1150,10 @@ export const PAGE_SHAPES = {
       const markup = m.html && !m.markdoc ? ' (in the `<table>` markup it holds)' : m.markdoc && !m.html ? ' (in the `{% table %}` markup it holds)' : '';
       if (!tables.some((t) => sameColumns(t.rows[0].cells, GOOGLE_MODEL_HEADERS[0])))
         out.push(`a table whose header row is ${cols(GOOGLE_MODEL_HEADERS[0])}${markup}`);
-      // 0.4.14 (R1): a table's first row is its header, known or not (until 0.4.14 any row with no code mark in its first cell
-      // was read as one, and a first row with a code mark was not); in a table of models a later row with none is still odd
-      const odd = tables
-        .flatMap((t) => (t.kind === undefined ? [t.rows[0]] : t.kind === 'models' ? t.rows.filter((r) => !/`/.test(r.cells[0] ?? '')) : []))
-        .find((r) => googleTableKind(r.cells) !== 'models');
-      if (odd) out.push(`a table header in the known columns (found ${cols(odd.cells)})`);
+      // 0.4.14 (R1): in a table of models a row with no code mark in its first cell is its header or is odd (a table whose own
+      // header is in neither list is `tablesNotRead`'s to say)
+      const odd = tables.flatMap((t) => (t.kind === 'models' ? t.rows.filter((r) => !/`/.test(r.cells[0] ?? '')) : [])).find((r) => googleTableKind(r.cells) !== 'models');
+      if (odd) out.push(headerMiss(odd.cells));
       if (tables.length === 0 || tables.some((t) => !t.rows[0].h2)) out.push('a "## " heading over every table');
       if (!/^### Deprecated models/m.test(text)) out.push('a "### Deprecated models" heading');
       return out;
@@ -1179,12 +1202,149 @@ export function pageShapeOf(file) {
 
 /**
  * The pieces of its expected shape a page misses, in words; [] when it is the page this version reads.
+ * 0.4.15 (R5): what the generator, the drift script and the sweeps ask. A table this version does not read is a miss, its header
+ * printed, so each of them stops the day one appears; a run of the check asks `pageForRun` and reads on.
  * @param {string} file the saved file name  @param {string} text the page's text, as pageTextOf gives it
  */
 export function pageShapeMisses(file, text) {
   const s = pageShapeOf(file);
   if (!s) return [`a file this version reads (${file} is not one)`];
-  return s.misses(text, file);
+  const other = tablesNotRead(file, text);
+  return [...s.misses(withoutTables(text, other), file, text), ...other.map((t) => headerMiss(t.first))];
+}
+
+// ── 0.4.15: a table this version does not read, beside the ones it does ──
+
+/** Anthropic's tables that are read, each by the heading it stands under. */
+const ANTHROPIC_READ = { 'Model status': ['API model name', 'Current state', 'Deprecated', 'Tentative retirement date'], 'Deprecation history': ['Retirement date', 'Deprecated model', 'Recommended replacement'] };
+/** OpenAI's two tables of models, under "## Upcoming deprecations" and "## Past deprecations": what the page's shape asks for, and the only two that are read. */
+const OPENAI_READ = [
+  ['Shutdown date', 'Affected model', 'Status', 'Recommended replacement', 'Notice date'],
+  ['Shutdown date', 'Affected model or feature', 'Listed replacement', 'Notice date'],
+];
+/** The headers of the tables on Anthropic's and OpenAI's pages that this version knows and that name no model (read 2026-12-29). */
+const NO_MODEL_HEADERS = {
+  'anthropic-deprecations.md': [['Parameter', 'Status', 'Behavior', 'Recommended replacement']],
+  'openai-deprecations.md': [
+    ['Shutdown date', 'Affected feature or endpoint', 'Status', 'Recommended replacement', 'Notice date'],
+    ['Endpoint', 'What changes'],
+    ['Date', 'Update'],
+  ],
+};
+/** Is a pipe table one this version knows: one its rows are read from, or one that names no model? None is on Google's page. */
+function knownPipeTable(file, header, h2, part) {
+  if ((NO_MODEL_HEADERS[file] ?? []).some((h) => sameColumns(header, h))) return true;
+  if (file === 'anthropic-deprecations.md') return ANTHROPIC_READ[h2] !== undefined && sameColumns(header, ANTHROPIC_READ[h2]);
+  // by its whole header: openaiColumns finds a date and a model by a word in a column, which a new table may have too
+  // ("Extended shutdown date | Model | Who"); every reader is given the page without the tables that are not known here
+  return file === 'openai-deprecations.md' && part !== null && OPENAI_READ.some((h) => sameColumns(header, h));
+}
+
+/**
+ * 0.4.15 (R1): the tables of a page that this version does not read: { header, first, rows, h2, h3, from, to } — `header` its
+ * header row's cells as the page has them, [] when the table has none; `first` its first row's cells, a header or not; `rows`
+ * every row's cells; `from` and `to` its lines in the text. On the three pages whose rows are read from tables (Google's, OpenAI's and Anthropic's deprecations
+ * pages); [] on every other page, which is read by its entries or its sentences. A table in a markup the page's reader does not
+ * read (a pipe table on Google's page, an HTML table on the other two) is one of them, whatever its header.
+ * @param {string} file the saved file name  @param {string} text the page's text, as pageTextOf gives it
+ */
+export function tablesNotRead(file, text) {
+  const google = file === 'google-deprecations.html';
+  if (!google && file !== 'openai-deprecations.md' && file !== 'anthropic-deprecations.md') return [];
+  const out = [];
+  // a first row that opens with a code mark is a row, not a header; so is every row of an HTML table with no `<thead>` row
+  const add = (rows, head, at) => {
+    const first = rows[0] ?? [];
+    out.push({ header: head === 0 || /^`/.test(first[0] ?? '') ? [] : first, first, rows, ...at });
+  };
+  const blocks = google ? googleTableBlocks(text) : [];
+  for (const b of blocks) if (b.kind === undefined) add(b.rows.map((r) => r.cells), b.head, { h2: b.h2, h3: b.h3, from: b.from, to: b.to });
+  const lines = text.split('\n');
+  let h2 = null;
+  let h3 = null;
+  let part = null;
+  let fenced = false;
+  for (let i = 0; i < lines.length; i++) {
+    const block = blocks.find((b) => b.from === i);
+    if (block) {
+      i = block.to;
+      continue;
+    }
+    const ln = unanchored(lines[i]);
+    if (/^\s*(```|~~~)/.test(ln)) fenced = !fenced;
+    if (fenced) continue;
+    part = openaiPart(ln, part);
+    if (ln.startsWith('## ')) {
+      h2 = headingText(ln.slice(3));
+      h3 = null;
+    } else if (ln.startsWith('### ')) h3 = headingText(ln.slice(4));
+    if (!google && HTML_TABLE.test(ln)) {
+      const to = lines.findIndex((l, k) => k >= i && /<\/table>/i.test(l));
+      if (to === -1) continue; // the word "<table>" in a sentence
+      const markup = htmlTableAsMarkdoc(lines.slice(i, to + 1).join('\n'));
+      const rows = markup.split('\n---\n').map((r) => r.split('\n').filter((l) => l.startsWith('* ')).map((l) => l.slice(2)));
+      add(rows, Number(/head="(\d+)"/.exec(markup)?.[1] ?? 0), { h2, h3, from: i, to });
+      i = to;
+      continue;
+    }
+    if (!/^[\s>]*\|/.test(ln)) continue;
+    let to = i;
+    while (/^[\s>]*\|/.test(lines[to + 1] ?? '')) to++;
+    // one line alone is no table; an indented or a quoted one is not read by any reader
+    if (to > i) {
+      const rows = lines.slice(i, to + 1).map((l) => mdCells(unanchored(l).replace(/^[\s>]+/, ''))).filter((c) => !isSeparator(c));
+      if (!ln.startsWith('|') || !knownPipeTable(file, rows[0] ?? [], h2, part)) add(rows, undefined, { h2, h3, from: i, to });
+    }
+    i = to;
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+/** A page's text with those tables' lines taken out, so no reader takes a row, a notice or a date from one, or finds a quote in it. */
+function withoutTables(text, tables) {
+  if (tables.length === 0) return text;
+  return text
+    .split('\n')
+    .map((l, i) => (tables.some((t) => i >= t.from && i <= t.to) ? '' : l))
+    .join('\n');
+}
+
+/**
+ * 0.4.15 (R4): is a table of Google's page that this version does not read a table of models with its header changed? A page with
+ * one is refused, as before. It is when
+ *  - it stands where the ledger's rows say a table of models stands and none stands there now; or
+ *  - its header still opens as a table of models does ("Model", "Agent") and holds at least half of that header's columns in
+ *    their places.
+ * The table of features and fields names no model: with its header changed it is a table this version does not read, and no more.
+ * On the other two pages the table that changed is the one the page's shape asks for by its columns, which is then missing.
+ */
+function knownTableChanged(t, tables, sections) {
+  const at = (x) => `${x.h2 ?? ''}${x.h3 ? ` › ${x.h3}` : ''}`;
+  if (sections.has(at(t)) && !tables.some((k) => k.kind === 'models' && at(k.rows[0]) === at(t))) return true;
+  const half = (known) => known.filter((c, i) => c.toLowerCase() === (t.header[i] ?? '').toLowerCase()).length * 2 >= known.length;
+  return GOOGLE_MODEL_HEADERS.some((h) => h[0].toLowerCase() === (t.header[0] ?? '').toLowerCase() && half(h));
+}
+
+/**
+ * 0.4.15 (R1, R4): a page as a run of the check reads it: { missing, text, tables, whole } — `missing` the pieces of its shape it lacks
+ * (the page is then not read, as before); else `text` the page without the tables this version does not read and `tables` their
+ * headers, each as the page has it; `whole` the page with them, asked only whether a line that is not on `text` stands in one.
+ * @param {string} file the saved file name  @param {string} text the page's text, as pageTextOf gives it
+ * @param {readonly object[]} [rows] the ledger's rows: where they say Google's tables of models stand
+ */
+export function pageForRun(file, text, rows = []) {
+  const s = pageShapeOf(file);
+  if (!s) return { missing: pageShapeMisses(file, text), text, tables: [], whole: text };
+  const other = tablesNotRead(file, text);
+  let changed = [];
+  if (file === 'google-deprecations.html' && other.length) {
+    // a second row keeps the last heading above it alone, so it says a place only when that is a "## " heading of the page
+    const sections = new Set(rows.filter(isGoogleTableRow).flatMap((r) => [r.section, ...(r.secondRow ? [r.secondRow.heading] : [])]));
+    const tables = googleTables(text);
+    changed = other.filter((t) => knownTableChanged(t, tables, sections));
+  }
+  const known = withoutTables(text, other);
+  return { missing: [...s.misses(known, file, text), ...changed.map((t) => headerMiss(t.first))], text: known, tables: other.map((t) => t.header), whole: text };
 }
 
 /** 0.4.4 (R6): the page's own title, read where that page writes it; undefined for a file this version does not read. */
@@ -1299,6 +1459,49 @@ function tableHeadings(file, text) {
 }
 const HEADING_MEMO = { text: undefined, by: new Map() };
 
+/** 0.4.15 (R3): why a row was not read in a run that read its page, in the card's words. */
+export const ROW_NOT_SEEN = 'the page holds a table this version does not read, and this model is in none of the tables it does read';
+
+/** 0.4.15 (R3): the same, for a model that a known table shows and one of whose lines stands in a table that was not read. */
+export const LINE_NOT_READ = 'the model is in a table this version reads, and one of its lines stands in a table it does not';
+
+/**
+ * 0.4.15 (R3): what of a model was not read, by the reason: its row, or one of its lines, on a page that was read. Undefined for
+ * every other reason: the page itself was not read.
+ * @param {string} reason
+ */
+export function modelPartNotRead(reason) {
+  return reason === ROW_NOT_SEEN ? 'row' : reason === LINE_NOT_READ ? 'line' : undefined;
+}
+
+/**
+ * 0.4.15 (R3): does a quote that is not on the page without its unread tables stand on the whole page: as a row of one of those
+ * tables, cell by cell, or in its text?
+ */
+function inUnreadTable(file, whole, t) {
+  if (UNREAD_MEMO.text !== whole) {
+    UNREAD_MEMO.text = whole;
+    UNREAD_MEMO.rows = new Set(tablesNotRead(file, whole).flatMap((x) => x.rows).flatMap((c) => [cellsForm(c), cellsForm(googleRowCells({ cells: c }))]));
+  }
+  const cells = t.table ? t.quote.split(' | ') : t.quote.startsWith('|') ? mdCells(unanchored(t.quote)) : undefined;
+  return (cells !== undefined && UNREAD_MEMO.rows.has(cellsForm(cells))) || quoteStands(whole, t.quote, t.table, t.what);
+}
+const cellsForm = (cells) => cells.map((c) => matchForm(c ?? '')).join(' | ');
+/** The last page's unread rows, so a page is read once for the rows checked against it. */
+const UNREAD_MEMO = { text: undefined, rows: new Set() };
+
+/** 0.4.15 (R3): do a page's known tables show a row's model — its id, or a snapshot its cell names where the row was matched by a display name? */
+function idShown(file, text, r) {
+  if (SHOWN_MEMO.text !== text) {
+    SHOWN_MEMO.text = text;
+    SHOWN_MEMO.ids = new Set(tableIds(file, text).filter((t) => t.kind === 'model').map((t) => t.id));
+  }
+  const named = r.matchedBy === 'display-name' ? r.quote.split(/(?<!\\)\|/).filter((c) => DISPLAY_CELL.test(c.trim())).flatMap((c) => modelCell(c).ids) : [];
+  return [r.id, ...named].some((id) => SHOWN_MEMO.ids.has(id));
+}
+/** The last page's ids, so a page is read once for the rows checked against it. */
+const SHOWN_MEMO = { text: undefined, ids: new Set() };
+
 /** The pages a row rests on, each once, in order: its own page, then its second page when that is another page. */
 export function rowPages(r) {
   return [...new Set(rowTests(r).map((t) => t.url))];
@@ -1312,19 +1515,36 @@ export function rowPages(r) {
  * 0.4.4 (R4): every state also says, page by page, which of the row's pages were read in this run (`read`:
  * the time, and whether that page still carries its part of the row) and which were not (`notRead`, with the
  * reason), so the card can name the page that was not read. `reason` stays the first unread page's reason.
+ *
+ * 0.4.15 (R3): a page read beside a table this version does not read (`tables` in its answer) is never read for an absence. A row
+ * whose line is not on it, and whose id is in none of its known tables, was not read in this run: its page is among `notRead`,
+ * with `ROW_NOT_SEEN` as the reason. Nor was a row read whose id a known table shows and whose missing lines all stand in a table
+ * that is not read (`LINE_NOT_READ`; `whole` in the page's answer). Any other id a known table shows is judged as on any other
+ * day: a line of it that is nowhere on the page is a change, and `gone` holds those lines alone.
  * @returns {{ state: 'confirmed', at: string, read: object[] } | { state: 'changed', at: string, gone: object[], read: object[] } | { state: 'unread', reason: string, notRead: object[], read: object[] }}
  */
 export function rowState(r, pageOf) {
   const tests = rowTests(r);
   const urls = rowPages(r);
-  const answers = urls.map((url) => ({ url, p: pageOf(url) }));
-  const read = answers
-    .filter((a) => a.p.ok)
-    .map((a) => ({ url: a.url, at: a.p.at, stands: tests.filter((t) => t.url === a.url).every((t) => quoteStands(a.p.text, t.quote, t.table, t.what)) }));
+  const answers = urls.map((url) => {
+    const p = pageOf(url);
+    if (!p.ok) return { url, p };
+    const off = tests.filter((t) => t.url === url && !quoteStands(p.text, t.quote, t.table, t.what));
+    if (off.length && p.tables?.length) {
+      const file = pageFileOf(url);
+      if (!idShown(file, p.text, r)) return { url, p: { ok: false, reason: ROW_NOT_SEEN } };
+      if (off.every((t) => inUnreadTable(file, p.whole ?? p.text, t))) return { url, p: { ok: false, reason: LINE_NOT_READ } };
+    }
+    return { url, p, stands: off.length === 0 };
+  });
+  const read = answers.filter((a) => a.p.ok).map((a) => ({ url: a.url, at: a.p.at, stands: a.stands }));
   const notRead = answers.filter((a) => !a.p.ok).map((a) => ({ url: a.url, reason: a.p.reason }));
   if (notRead.length) return { state: 'unread', reason: notRead[0].reason, notRead, read };
   const at = pageOf(r.url).at;
-  const gone = tests.filter((t) => !quoteStands(pageOf(t.url).text, t.quote, t.table, t.what));
+  const gone = tests.filter((t) => {
+    const p = pageOf(t.url);
+    return !quoteStands(p.text, t.quote, t.table, t.what) && !(p.tables?.length && inUnreadTable(pageFileOf(t.url), p.whole ?? p.text, t));
+  });
   return gone.length ? { state: 'changed', at, gone, read } : { state: 'confirmed', at, read };
 }
 

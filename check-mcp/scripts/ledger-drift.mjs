@@ -30,6 +30,8 @@
  * `alsoUrl`; and each definition the card quotes (LEDGER_DEFINITIONS, since 0.4.2) on its page.
  * 0.4.3 (R3): a page whose shape is not the one this version reads (src/ledger-check.mjs, PAGE_SHAPES)
  * is treated as not saved: its rows are not checked, and the missing piece is printed.
+ * 0.4.15 (R5): a table this version does not read makes a page one of these here, its header printed, on Google's, OpenAI's and
+ * Anthropic's deprecations pages; a run of the shipped check reads the rest of such a page.
  * Prints every row that is not on its page, with the page's current line for that id when there
  * is one, then `N rows moved`.
  * 0.4.6 (R5): `page now:` is every line of the page that carries the id, the row in the table the ledger's

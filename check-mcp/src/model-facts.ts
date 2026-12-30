@@ -1,7 +1,7 @@
 import { LIBRARY_VERSION } from '@warmdrift/kgauto-compiler';
 import { retirementFloorClause } from '@warmdrift/kgauto-compiler/profiles';
-import { analyseModel, rowStateIn, definitionStateIn, daysSinceRead, pageLineQuote, printedText, idSpans, platformSentences, noticeQuoted, LOWER_CASE_STEP, daysUntil, distanceWords } from './engine.js';
-import { noticeHolds, routesExistingProjectsOnly, sentenceAround } from './ledger-check.mjs';
+import { analyseModel, rowStateIn, definitionStateIn, daysSinceRead, pageLineQuote, printedText, idSpans, platformSentences, noticeQuoted, tablesNotReadSentences, LOWER_CASE_STEP, daysUntil, distanceWords } from './engine.js';
+import { noticeHolds, routesExistingProjectsOnly, sentenceAround, modelPartNotRead } from './ledger-check.mjs';
 import type { LedgerRow } from './lifecycle-types.js';
 import { PROVIDER_NAME, LEDGER_READ_ON, PARTNER_NAME, GATEWAYS, partnerPage, pageName, pagesName, WORD_DEFINITION } from './lifecycle.js';
 import { unreadAll, NOT_READ_BY_CALLER, readInThisRun, pagesCount, lastReadAt, minuteOf, type PageRead, type RowState } from './pages.js';
@@ -109,6 +109,9 @@ function factsFooter(read: PageRead, surface: 'cli' | 'mcp'): string {
   return `${cat}; no provider page was read for this lookup._`;
 }
 
+/** 0.4.15 (R2): above the last line, one for each provider whose page held a table this version does not read. */
+const footerLines = (read: PageRead, surface: 'cli' | 'mcp') => [...tablesNotReadSentences(read).map((s) => `_${s}_`), factsFooter(read, surface)];
+
 /**
  * One model id → what the provider's page says first (the lifecycle ledger,
  * then the catalog profile's providerLifecycle), then the catalog card.
@@ -133,7 +136,7 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
     out.push(`- read as a fine-tune of \`${a.fineTuneOf}\`, by this check's reading of the id: what follows is the base model's, and limits and price are not looked up for a fine-tune`);
     for (const l of a.lines) out.push(`- ${l.title} — ${l.detail}`);
     out.push('');
-    out.push(factsFooter(read, surface));
+    out.push(...footerLines(read, surface));
     return out.join('\n');
   }
 
@@ -191,6 +194,8 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
     const partly = st.state === 'unread' && (st.read?.length ?? 0) > 0;
     // 0.4.8 (R4, R5): the notice above the row is quoted as the card quotes it; one no longer on the page is not, and is said
     noticeShown = noticeQuoted(r, st);
+    // 0.4.15 (R3): the page was read, and this model's row or one of its lines was not
+    const part = st.state === 'unread' ? modelPartNotRead(st.reason) : undefined;
     const noticeGone = st.state === 'changed' && st.gone.length > 0 && st.gone.every((g) => g.what === 'notice');
     const when =
       st.state === 'confirmed'
@@ -200,8 +205,8 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
           : st.state === 'changed'
           ? `read ${r.readOn}; the page has changed since — it no longer carries this line as it was read, so read the page before acting on the date`
           : partly
-            ? `read in this run, ${minuteOf(st.read!.map((x) => x.at).sort().at(-1)!)} UTC; ${pagesName(r.provider, (st.notRead ?? []).map((n) => n.url))} not read in this run (${st.reason}), as read ${r.readOn}, ${daysBeforeLookup(today, r.readOn)}`
-            : `read ${r.readOn}, ${daysBeforeLookup(today, r.readOn)}; not read in this run (${st.reason})`;
+            ? `read in this run, ${minuteOf(st.read!.map((x) => x.at).sort().at(-1)!)} UTC; ${part === 'row' ? 'its row on ' : part === 'line' ? 'one of its lines on ' : ''}${pagesName(r.provider, (st.notRead ?? []).map((n) => n.url))} not read in this run (${st.reason}), as read ${r.readOn}, ${daysBeforeLookup(today, r.readOn)}`
+            : `read ${r.readOn}, ${daysBeforeLookup(today, r.readOn)}; ${part === 'line' ? 'one of its lines ' : ''}not read in this run (${st.reason})`;
     // 0.4.4 (R2): the quote as the card prints it — never cut inside a word or an id (until 0.4.3: `.slice(0, 300)`)
     out.push(
       noticeShown
@@ -246,7 +251,7 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
       out.push('- the catalog has no entry for this id, so its limits and price are not shown.');
     }
     out.push('');
-    out.push(factsFooter(read, surface));
+    out.push(...footerLines(read, surface));
     return out.join('\n');
   }
 
@@ -303,6 +308,6 @@ export function renderModelFacts(model: string, opts: { pages?: PageRead; surfac
   // 0.4.6 (R7): the catalog's `notes` are not printed — they are written for this project's own records ("archetypePerf
   // is JUDGMENT, 0 brain rows"); until 0.4.6 they printed raw as "- notes: …".
   out.push('');
-  out.push(factsFooter(read, surface));
+  out.push(...footerLines(read, surface));
   return out.join('\n');
 }
