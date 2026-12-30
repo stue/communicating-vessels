@@ -66,6 +66,7 @@ import {
 import { canonicalPolicySet, isProviderBlocked, policySetHas } from './policy-match.js';
 import { getArchetypePerfScore, archetypePerfNPhrase, type ArchetypePerfScoreResult } from './archetype-perf-brain.js';
 import { ARCHETYPE_FLOOR_DEFAULT } from './compatibility.js';
+import { CHAIN_HEAD_REPLACEMENTS } from './family-replacement.mjs';
 
 /**
  * Posture passed into `getDefaultFallbackChain`. The chain function only
@@ -653,16 +654,8 @@ const STARTER_CHAINS_GROUNDED: Record<IntentArchetypeName, ChainEntry[]> = {
  * for extract by curated score (`claude-sonnet-5`, the model run #22 declined against 4-6), not to
  * the head run #67 measured.
  */
-const CHAIN_HEAD_WORDS: Partial<Record<IntentArchetypeName, { id: string; replaces: string; word: string }>> = {
-  classify: { id: 'gemini-3.5-flash-lite', replaces: 'gemini-2.5-flash', word: 'measured (golden run #55)' },
-  extract: { id: 'claude-sonnet-5-5', replaces: 'claude-sonnet-4-6', word: 'measured (golden run #67)' },
-  hunt: { id: 'gemini-3.8-flash', replaces: 'gemini-2.5-flash', word: 'curated, unmeasured; placed by the 2026-12-01 retirement' },
-  summarize: {
-    id: 'claude-haiku-5-5',
-    replaces: 'gemini-2.5-flash',
-    word: "measured — golden run #56, not worse on 26 of 45, below the 80 % bar, the best floor-holding record of four candidates at the lowest price; the retired head's own 12-01 replacement measured 32 %",
-  },
-};
+// alpha.148 (fix pass 4) — the table is in family-replacement.mjs, where the daily watch reads it too.
+const CHAIN_HEAD_WORDS: Partial<Record<IntentArchetypeName, { id: string; replaces: string; word: string }>> = CHAIN_HEAD_REPLACEMENTS;
 
 /**
  * alpha.130 (B4) — did this archetype's head entry replace `staleId` as the head? True for the

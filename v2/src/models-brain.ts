@@ -88,6 +88,9 @@ interface RawModelRow {
   // alpha.138 — the page's maximum input (migration 107). Pre-107 rows omit it,
   // and a NULL is not "no maximum": both keep the bundled value (rowToProfile).
   max_input_tokens?: unknown;
+  // alpha.148 — characters per token of the model's tokenizer (migration 137).
+  // Pre-137 rows omit it, and a NULL is not "4": both keep the bundled value.
+  chars_per_token?: unknown;
 }
 
 /**
@@ -143,6 +146,8 @@ export interface ModelBrainRow {
   cost_tiers?: PriceTier[] | null;
   /** alpha.138 — the page's maximum input tokens (migration 107 integer). NULL = none stated; the reader keeps a bundled value. */
   max_input_tokens?: number | null;
+  /** alpha.148 — characters per token of the model's tokenizer (migration 137 numeric). NULL = not said; the reader keeps a bundled value, else 4. */
+  chars_per_token?: number | null;
 }
 
 export interface ProfileToRowOptions {
@@ -277,6 +282,9 @@ function rowToProfile(row: RawModelRow): ModelProfile | null {
       // from the page and widen the budget past it on every warm process; a
       // bound is removed by a release, never by a missing cell.
       maxInputTokens: normalizeMaxInput(row.max_input_tokens) ?? bundledMaxInput(row.model_id),
+      // alpha.148 (R4) — the same rule as maxInputTokens: a positive number in the
+      // brain wins; NULL, an absent column or a malformed value keeps the bundle's.
+      charsPerToken: normalizeCharsPerToken(row.chars_per_token) ?? bundledProfile(row.model_id)?.charsPerToken,
     };
   } catch {
     return null;
@@ -288,9 +296,18 @@ function normalizeMaxInput(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined;
 }
 
+/** alpha.148 — narrow `chars_per_token` to a positive finite number, else undefined (PostgREST sends `numeric` as a JSON number). */
+function normalizeCharsPerToken(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
+function bundledProfile(id: string): ModelProfile | undefined {
+  return allProfilesRaw().find((p) => p.id === id);
+}
+
 /** alpha.138 — the bundled profile's `maxInputTokens` for this id (undefined when not bundled or not set). */
 function bundledMaxInput(id: string): number | undefined {
-  return allProfilesRaw().find((p) => p.id === id)?.maxInputTokens;
+  return bundledProfile(id)?.maxInputTokens;
 }
 
 /**
@@ -439,6 +456,9 @@ export function profileToRow(
     // alpha.138 — rule 11's second place: the page's maximum input round-trips,
     // absent → NULL (none stated).
     max_input_tokens: profile.maxInputTokens ?? null,
+    // alpha.148 — rule 11's second place: the tokenizer figure round-trips,
+    // absent → NULL (the default 4 applies).
+    chars_per_token: profile.charsPerToken ?? null,
   };
   if (opts.verifiedAgainstDocs !== undefined) {
     row.verified_against_docs = opts.verifiedAgainstDocs;

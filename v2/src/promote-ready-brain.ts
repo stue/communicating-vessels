@@ -27,9 +27,8 @@
  *   wires this up automatically when
  *   `BrainConfig.brainQuery.findingsPromoteReady !== false`.
  *
- * Plus: `markPromoteReadyHandled` — direct PostgREST PATCH against the
- * brain (no kgauto proxy). Mirrors `markExclusionFindingHandled` shape
- * byte-for-byte. Idempotent on `resolved_at=is.null` filter.
+ * Plus: `markPromoteReadyHandled`, deprecated (alpha.148): it writes nothing
+ * and answers `not_available`.
  *
  * Default endpoint:
  *   `https://kgauto-dashboard.vercel.app/api/kgauto-v2/findings/promote-ready`
@@ -309,20 +308,9 @@ function defaultOnError(err: unknown): void {
 // markPromoteReadyHandled — alpha.41 per-finding silencer.
 // ─────────────────────────────────────────────────────────────────────────
 //
-// Mirrors `markExclusionFindingHandled` shape byte-for-byte. Consumer-side
-// silencer for the `promote-ready` advisor rule. Without this API the only
-// way to silence a probe-validated promotion candidate would be policy-
-// posture='locked', which silences EVERY rule for EVERY call.
-//
-// Resolution surfaces in:
-//   1. The dashboard endpoint filters to `resolved_at IS NULL`, so resolved
-//      findings stop being served to the library's SWR cache within ~5min
-//      TTL.
-//   2. A subsequent probe run for the same (app, archetype, family) tuple
-//      CAN INSERT a new row (the partial unique index only catches OPEN
-//      rows). So consumer-resolved findings are intentionally re-promotable
-//      — the resolution decision decays so stale "declined" decisions don't
-//      escape detection forever.
+// Meant as a consumer-side silencer for the `promote-ready` advisor rule. It
+// never reached the table: no policy of the brain lets a consumer's token write
+// it. Deprecated in alpha.148 (R7).
 
 /**
  * Resolution sources supported by alpha.41 `markPromoteReadyHandled`. The
@@ -365,106 +353,22 @@ export interface MarkPromoteReadyHandledOptions {
   fetch?: typeof fetch;
 }
 
-function resolveFetchImpl(injected: typeof fetch | undefined): typeof fetch {
-  return injected ?? ((...args) => globalThis.fetch(...args));
-}
-
-function normalizeEndpoint(endpoint: string): string {
-  return endpoint.replace(/\/+$/, '');
-}
-
 /**
- * Mark a probe-validated promote-ready finding as handled. Returns an
- * `ok/reason` envelope matching `markExclusionFindingHandled`.
- *
- * Idempotent: if no row matches the (app_id, archetype, family) tuple
- * (already resolved, never existed, watcher not yet UPSERTed), PostgREST
- * returns 200/204 with zero affected rows and we return `{ ok: true }`.
- *
- * Reasons surfaced on failure:
- *   - `app_id_required` / `archetype_required` / `family_required`
- *   - `resolution_invalid` — not one of the three documented values
- *   - `brain_auth_misconfig` — 401/403
- *   - `brain_unavailable` — 5xx
- *   - `network_error:<message>` — fetch threw
- *   - `patch_failed:<status>` — anything else non-2xx
+ * @deprecated alpha.148 (R7) — writes nothing and sends no request: it answers `not_available`, always. No consumer's
+ * token may write `promote_ready_findings` (the brain has no policy for it), so what it did until alpha.147 was a PATCH that
+ * changed no row, answered `{ ok: true }` until migration 135 and refused since. The name stays so that an import does not break, and goes at the next
+ * breaking release. A consumer that needs it asks, and it then gets its policy and a count of what changed.
  */
 export async function markPromoteReadyHandled(
-  opts: MarkPromoteReadyHandledOptions,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const {
-    appId,
-    archetype,
-    family,
-    resolution,
-    resolutionNote,
-    brainEndpoint,
-    brainJwt,
-    brainAnonKey,
-    fetch: injectedFetch,
-  } = opts;
-
-  if (!appId) return { ok: false, reason: 'app_id_required' };
-  if (!archetype) return { ok: false, reason: 'archetype_required' };
-  if (!family) return { ok: false, reason: 'family_required' };
-  if (
-    resolution !== 'promoted' &&
-    resolution !== 'declined' &&
-    resolution !== 'still-evaluating'
-  ) {
-    return { ok: false, reason: 'resolution_invalid' };
-  }
-
-  const doFetch = resolveFetchImpl(injectedFetch);
-  const base = normalizeEndpoint(brainEndpoint);
-
-  // PATCH /rest/v1/promote_ready_findings filtered by the unique tuple.
-  // `resolved_at=is.null` keeps the operation idempotent — already-resolved
-  // rows aren't re-stamped with a fresh timestamp.
-  const url =
-    `${base}/rest/v1/promote_ready_findings` +
-    `?app_id=eq.${encodeURIComponent(appId)}` +
-    `&intent_archetype=eq.${encodeURIComponent(archetype)}` +
-    `&family=eq.${encodeURIComponent(family)}` +
-    `&resolved_at=is.null`;
-
-  const patchBody: Record<string, unknown> = {
-    resolved_at: new Date().toISOString(),
-    resolution,
+  _opts: MarkPromoteReadyHandledOptions,
+): Promise<{ ok: true } | { ok: false; reason: string; message?: string }> {
+  return {
+    ok: false,
+    reason: 'not_available',
+    message:
+      "markPromoteReadyHandled writes nothing: no consumer's token may write promote_ready_findings. The finding stays open. " +
+      'No request was sent.',
   };
-  if (resolutionNote !== undefined) {
-    patchBody.resolution_note = resolutionNote;
-  }
-
-  let res: Response;
-  try {
-    res = await doFetch(url, {
-      method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${brainJwt}`,
-        apikey: brainAnonKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify(patchBody),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: `network_error:${msg}` };
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, reason: 'brain_auth_misconfig' };
-  }
-  if (res.status >= 500) {
-    return { ok: false, reason: 'brain_unavailable' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: `patch_failed:${res.status}` };
-  }
-
-  return { ok: true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -275,7 +275,6 @@ export function getReachabilityDiagnostic(
  * env vars kgauto's brain-read APIs need.
  *
  * Affected APIs: `getActionableAdvisories`, `markAdvisoryResolved`,
- * `markExclusionFindingHandled`, `markPromoteReadyHandled`,
  * `getStaleExclusionFindings`, and future brain-read surfaces. Each accepts
  * `brainEndpoint`/`brainJwt`/`brainAnonKey` as call-site arguments; this
  * helper centralizes resolution from the consumer's environment.

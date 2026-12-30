@@ -795,31 +795,9 @@ export async function markAdvisoryResolved(
 // alpha.39 — markExclusionFindingHandled
 // ─────────────────────────────────────────────────────────────────────────
 //
-// Per-finding silencer for the alpha.38 `stale-exclusion-candidate` advisor.
-// Without this API, the only way to silence the advisor on a specific
-// finding was `policy.posture = 'locked'` — which silences EVERY rule for
-// EVERY call, far too broad when the consumer just wants to mark "we
-// probed deepseek-v4-pro on hunt; stay-excluded" without losing the
-// `cost-mismatched-archetype` / `tier-down` / `caching-off-on-claude`
-// surfaces for the same call.
-//
-// Mirrors `markAdvisoryResolved` shape: consumer supplies Supabase URL +
-// scoped JWT + anon key; library PATCHes directly via PostgREST. No
-// kgauto-controlled proxy involved — the consumer's brain RLS scopes by
-// app_id JWT claim, so they can only resolve their own findings.
-//
-// Resolution surfaces in:
-//   1. The dashboard endpoint (`/api/kgauto-v2/findings/exclusions`)
-//      filters to `resolved_at IS NULL`, so resolved findings stop being
-//      served to the library's SWR cache within ~5min TTL.
-//   2. Operator queries (`kgauto-ops stale-exclusions`) similarly skip
-//      resolved rows.
-//   3. The next cron tick (`kgauto-exclusion-re-evaluation-watch` weekly)
-//      may re-surface the same (app, archetype, excluded_model) tuple if
-//      the underlying detection conditions still hold — but with a fresh
-//      `last_observed_at` and `resolved_at = NULL`. Consumer-resolved
-//      findings are intentionally re-promotable; the resolution decision
-//      decays so stale exclusions don't escape detection forever.
+// Meant as a per-finding silencer for the alpha.38 `stale-exclusion-candidate`
+// advisor. It never reached the table: no policy of the brain lets a consumer's
+// token write it. Deprecated in alpha.148 (R7).
 
 /**
  * Resolution sources supported by the alpha.39 `markExclusionFindingHandled`
@@ -880,108 +858,19 @@ export interface MarkExclusionFindingHandledOptions {
 }
 
 /**
- * Mark a stale-exclusion finding as handled. Returns an `ok/reason` envelope
- * matching `markAdvisoryResolved` — consumer Admin UIs typically render the
- * failure inline rather than crash.
- *
- * Idempotent: if no row matches the (app_id, archetype, excludedModel)
- * tuple (already resolved, never existed, cron not yet UPSERTed), PostgREST
- * returns 200 with zero affected rows and we return `{ ok: true }`. The
- * caller's "I marked it as handled" intent is satisfied regardless of
- * whether the row was already in that state.
- *
- * Reasons surfaced on failure:
- *   - `app_id_required` / `archetype_required` / `excluded_model_required`
- *   - `resolution_invalid` — `resolution` not one of the four documented values
- *   - `brain_auth_misconfig` — 401/403 (JWT / anon key wrong)
- *   - `brain_unavailable` — 5xx
- *   - `network_error:<message>` — fetch threw
- *   - `patch_failed:<status>` — anything else non-2xx
+ * @deprecated alpha.148 (R7) — writes nothing and sends no request: it answers `not_available`, always. No consumer's
+ * token may write `exclusion_findings` (the brain has no policy for it), so what it did until alpha.147 was a PATCH that
+ * changed no row, answered `{ ok: true }` until migration 135 and refused since. The name stays so that an import does not break, and goes at the next
+ * breaking release. A consumer that needs it asks, and it then gets its policy and a count of what changed.
  */
 export async function markExclusionFindingHandled(
-  opts: MarkExclusionFindingHandledOptions,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const {
-    appId,
-    archetype,
-    excludedModel,
-    resolution,
-    resolutionNote,
-    fetch: injectedFetch,
-  } = opts;
-
-  if (!appId) return { ok: false, reason: 'app_id_required' };
-
-  const trio = resolveBrainReadTrio(opts);
-  if (!trio.ok) {
-    return { ok: false, reason: `brain_read_not_configured:${trio.missingEnv.join(',')}` };
-  }
-  const { brainEndpoint, brainJwt, brainAnonKey } = trio;
-  if (!archetype) return { ok: false, reason: 'archetype_required' };
-  if (!excludedModel) {
-    return { ok: false, reason: 'excluded_model_required' };
-  }
-  if (
-    resolution !== 'consumer-marked' &&
-    resolution !== 'declined' &&
-    resolution !== 'probed-unblock' &&
-    resolution !== 'probed-stay-excluded'
-  ) {
-    return { ok: false, reason: 'resolution_invalid' };
-  }
-
-  const doFetch = resolveFetch(injectedFetch);
-  const base = normalizeEndpoint(brainEndpoint);
-
-  // PATCH /rest/v1/exclusion_findings filtered by the unique tuple
-  // (app_id, intent_archetype, excluded_model). Migration 022 has a
-  // UNIQUE index on this tuple, so the PATCH affects at most one row.
-  // `resolved_at=is.null` keeps the operation idempotent — already-
-  // resolved rows aren't re-stamped with a fresh timestamp.
-  const url =
-    `${base}/rest/v1/exclusion_findings` +
-    `?app_id=eq.${encodeURIComponent(appId)}` +
-    `&intent_archetype=eq.${encodeURIComponent(archetype)}` +
-    `&excluded_model=eq.${encodeURIComponent(excludedModel)}` +
-    `&resolved_at=is.null`;
-
-  const patchBody: Record<string, unknown> = {
-    resolved_at: new Date().toISOString(),
-    resolution_source: resolution,
+  _opts: MarkExclusionFindingHandledOptions,
+): Promise<{ ok: true } | { ok: false; reason: string; message?: string }> {
+  return {
+    ok: false,
+    reason: 'not_available',
+    message:
+      "markExclusionFindingHandled writes nothing: no consumer's token may write exclusion_findings. The finding stays open. " +
+      'No request was sent.',
   };
-  if (resolutionNote !== undefined) {
-    patchBody.resolution_note = resolutionNote;
-  }
-
-  let res: Response;
-  try {
-    res = await doFetch(url, {
-      method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${brainJwt}`,
-        apikey: brainAnonKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        // PATCH may match zero rows when already resolved — return=minimal
-        // keeps the response body empty so the success path is uniform.
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify(patchBody),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: `network_error:${msg}` };
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, reason: 'brain_auth_misconfig' };
-  }
-  if (res.status >= 500) {
-    return { ok: false, reason: 'brain_unavailable' };
-  }
-  if (!res.ok) {
-    return { ok: false, reason: `patch_failed:${res.status}` };
-  }
-
-  return { ok: true };
 }

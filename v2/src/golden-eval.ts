@@ -1405,6 +1405,22 @@ export async function runGoldenEval(
           ...(gates ? { gates } : {}),
         };
       }
+      // alpha.148 (R2) — a cut tool call is the contract violation call() makes of it: the leg answered. The calls are
+      // counted, so a leg that wrote no text beside them is still read as a tool-answering surface below.
+      if (!exec.ok && exec.errorCode === 'max_tokens_on_tool_call') {
+        return {
+          ok: true,
+          text: exec.cutToolCall?.text ?? '',
+          structuredOutput: null,
+          tokensIn: exec.tokens?.input ?? 0,
+          tokensOut: exec.tokens?.output ?? 0,
+          latencyMs,
+          contractViolation: exec.errorCode,
+          toolCallCount: exec.cutToolCall?.calls ?? 0,
+          servedModel: exec.discarded?.servedModel,
+          ...(gates ? { gates } : {}),
+        };
+      }
       if (!exec.ok) {
         return {
           ok: false,

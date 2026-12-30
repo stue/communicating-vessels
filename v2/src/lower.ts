@@ -29,7 +29,7 @@ import type {
   ToolDefinition,
 } from './ir.js';
 import { priceAtInput, type ModelProfile } from './profiles.js';
-import { countTokens, countToolTokens } from './tokenizer.js';
+import { countTokens, countToolTokens, tokensForModel } from './tokenizer.js';
 import { dropTrailingAssistantTurns, prefixBindingFor, type RejectedShapeDrop } from './request-shapes.js';
 import { googleToolParameters } from './advisor-rules/google-tool-schema.js';
 
@@ -367,7 +367,8 @@ function buildAnthropicSystemBlocks(
 
   if (cacheable.length > 0) {
     const cacheText = cacheable.map((s) => s.text).join('\n\n');
-    const cacheTextTokens = countTokens(cacheText);
+    // alpha.148 (R4) — `minTokens` is in the provider's tokens, so the estimate is too.
+    const cacheTextTokens = tokensForModel(countTokens(cacheText), profile);
     const block: { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } } = {
       type: 'text',
       text: cacheText,
@@ -729,7 +730,8 @@ function toGoogleFunctionResponse(content: string): Record<string, unknown> {
  * `additionalProperties` in a tool's `parameters` with HTTP 400 (measured on gemini-3.8-flash and
  * gemini-3.5-flash-lite, `seat/sim/2026-12-11-gemini-tool-object-param/`), so the request carries
  * a copy of each tool's parameters without it, at every depth. The caller's schema is never
- * changed; a schema without the key is sent as it came. The knowledge and its measurements live
+ * changed; a schema without the key is sent as it came. alpha.148 (R3) — `const`, refused the same way, goes
+ * out as an `enum` of its one value where that is a string, and is left out where it is not. The knowledge and its measurements live
  * with the advisory rule that says it (`advisor-rules/google-tool-schema.ts`, R4).
  */
 function toGoogleTools(tools: ToolDefinition[]): unknown[] {

@@ -511,18 +511,7 @@ function mean(xs: number[]): number {
 // alpha.23 — getPerAxisMetrics (Phase 3 substrate)
 // ─────────────────────────────────────────────────────────────────────────
 //
-// Calls the `get_per_axis_metrics` PostgreSQL function (migration 017),
-// returns the per-axis breakdown for a single (app_id, archetype, model)
-// tuple. NO composite score — caller composes a multiplier formula using
-// the raw axes. Per `feedback_quality_as_floor`: quality is a BINARY FLOOR,
-// not a weight.
-//
-// Like getCleanPerfScore, this is one-shot async (NOT through the SWR
-// cache). Intended for low-frequency operator/dashboard queries, not
-// per-call hot paths.
-//
-// Tolerance: returns null when brain not configured, RPC returns empty,
-// fetch throws, or response is malformed. NEVER throws.
+// Deprecated in alpha.148 (R7): no request is made and the answer is null, as it was on every call before.
 
 import type { PerAxisMetrics } from './ir.js';
 
@@ -557,132 +546,12 @@ export interface GetPerAxisMetricsOpts {
 }
 
 /**
- * Call the `get_per_axis_metrics` RPC and return the typed result.
- *
- * Returns null when:
- *   - no endpoint provided AND no configureBrainQuery runtime active
- *   - RPC returns empty / null / unexpected shape
- *   - brain unreachable / fetch throws / HTTP error
- *
- * Never throws — operator-facing query, must not blow up the caller.
+ * @deprecated alpha.148 (R7) — answers `null` and sends no request. It has answered `null` on every consumer's call so
+ * far: no route a consumer can reach serves the function it asked for. The name stays so that an import does not break,
+ * and goes at the next breaking release. A consumer that wants these figures asks, and a dashboard route is built.
  */
-export async function getPerAxisMetrics(
-  opts: GetPerAxisMetricsOpts,
-): Promise<PerAxisMetrics | null> {
-  const fetchFn = opts.fetch ?? fetch;
-  const endpoint = opts.endpoint ?? runtime?.endpoint;
-  if (!endpoint) return null;
-
-  const windowDays = opts.windowDays ?? 30;
-  const body: Record<string, unknown> = {
-    p_app_id: opts.appId,
-    p_archetype: opts.archetype,
-    p_model: opts.model,
-    p_window_days: windowDays,
-    p_quality_floor: opts.qualityFloor ?? null,
-  };
-
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    ...(opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}` } : {}),
-  };
-
-  try {
-    const res = await fetchFn(`${endpoint}/rpc/get_per_axis_metrics`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) return null;
-    const raw = (await res.json()) as unknown;
-    return mapPerAxisMetrics(raw, opts.appId, opts.archetype, opts.model, windowDays);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Map the snake_case JSONB returned by the RPC to the camelCase
- * `PerAxisMetrics` shape. Null-preserving: when the brain returns null
- * for an axis field, the typed result keeps null (NOT coerced to 0).
- *
- * Returns null when the input is null/undefined/non-object — explicit
- * absence rather than a partially-populated metrics object.
- */
-function mapPerAxisMetrics(
-  raw: unknown,
-  fallbackAppId: string,
-  fallbackArchetype: string,
-  fallbackModel: string,
-  fallbackWindowDays: number,
-): PerAxisMetrics | null {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-
-  // PostgREST may wrap a scalar RPC return in an array of length 1; unwrap.
-  // (jsonb_build_object returns a single jsonb object, so the typical
-  // response is the object directly, but defensively handle the array shape.)
-  if (Array.isArray(raw)) {
-    if (raw.length === 0) return null;
-    return mapPerAxisMetrics(raw[0], fallbackAppId, fallbackArchetype, fallbackModel, fallbackWindowDays);
-  }
-
-  const num = (v: unknown): number | null => {
-    if (v === null || v === undefined) return null;
-    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    if (typeof v === 'string') {
-      const n = Number(v);
-      return Number.isFinite(n) ? n : null;
-    }
-    return null;
-  };
-  const int = (v: unknown): number => {
-    const n = num(v);
-    return n === null ? 0 : Math.trunc(n);
-  };
-  const bool = (v: unknown): boolean | null => {
-    if (v === null || v === undefined) return null;
-    if (typeof v === 'boolean') return v;
-    return null;
-  };
-  const str = (v: unknown, fallback: string): string =>
-    typeof v === 'string' ? v : fallback;
-
-  const cost = (r.cost_efficiency ?? {}) as Record<string, unknown>;
-  const time = (r.time_efficiency ?? {}) as Record<string, unknown>;
-  const rel = (r.reliability ?? {}) as Record<string, unknown>;
-
-  return {
-    appId: str(r.app_id, fallbackAppId),
-    archetype: str(r.archetype, fallbackArchetype),
-    model: str(r.model, fallbackModel),
-    windowDays: num(r.window_days) ?? fallbackWindowDays,
-    nRows: int(r.n_rows),
-    nRowsClean: int(r.n_rows_clean),
-    nQualityOutcomes: int(r.n_quality_outcomes),
-    magicRate: num(r.magic_rate),
-    qualityFloorMet: bool(r.quality_floor_met),
-    costEfficiency: {
-      avgCostUsd: num(cost.avg_cost_usd),
-      avgCostUsdClean: num(cost.avg_cost_usd_clean),
-      avgInputTokens: num(cost.avg_input_tokens),
-      avgOutputTokens: num(cost.avg_output_tokens),
-      inputTokenRatio: num(cost.input_token_ratio),
-    },
-    timeEfficiency: {
-      avgLatencyMs: num(time.avg_latency_ms),
-      avgTtftMs: num(time.avg_ttft_ms),
-    },
-    reliability: {
-      successRate: num(rel.success_rate),
-      successRateClean: num(rel.success_rate_clean),
-      emptyRate: num(rel.empty_rate),
-      emptyRateClean: num(rel.empty_rate_clean),
-    },
-    evidenceFreshnessDays: num(r.evidence_freshness_days),
-  };
+export async function getPerAxisMetrics(_opts: GetPerAxisMetricsOpts): Promise<PerAxisMetrics | null> {
+  return null;
 }
 
 /**

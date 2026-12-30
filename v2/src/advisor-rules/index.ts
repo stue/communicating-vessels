@@ -5,7 +5,7 @@
 
 export { advisorRulePromoteReady } from './promote-ready.js';
 export type { PromoteReadyContext } from './promote-ready.js';
-export { advisorRuleConsumerOnStaleModel } from './consumer-on-stale-model.js';
+export { advisorRuleConsumerOnStaleModel, advisorRulePinnedModelRetirement } from './consumer-on-stale-model.js';
 
 // alpha.43 — cross-family-fit positive advisor (architectural fit
 // recommendation; complements alpha.41 promote-ready which is

@@ -26,8 +26,10 @@ import {
   isThinkingSignatureMessage,
   classifyFallback,
   failureOfStopReason,
+  failureOfToolCalls,
   modelRejectsKind,
   refusalOfNativeStop,
+  splitToolCalls,
   stopDetailsIn,
   type AnsweredFailure,
   type FallbackClass,
@@ -88,7 +90,8 @@ export interface ExecuteErr extends AnsweredFailure {
    * alpha.66 — real token usage when the failure is a SYNTHESIZED
    * structured-output contract violation, or (alpha.146) an Anthropic 200 whose
    * stop reason is `refusal` or `schema_enforcement_failed`, or (alpha.147) an OpenAI-shaped
-   * 200 whose `native_finish_reason` is `refusal` (the provider returned 200 with
+   * 200 whose `native_finish_reason` is `refusal`, or (alpha.148) a 200 with a tool
+   * call that was cut or does not parse, `max_tokens_on_tool_call` (the provider returned 200 with
    * usage; the response just violated the contract). Absent on transport-
    * level failures (4xx/5xx/network) where no usage exists. Lets the
    * brain's failure rows carry true `tokens_in` for the cliff class —
@@ -212,7 +215,10 @@ async function executeAnthropic(
   const response = normalizeAnthropic(json);
   // alpha.146 (R1, R2) — a refusal and a schema stop arrive as a 200 and are not an answer.
   const stopDetails = (json as { stop_details?: unknown } | null)?.stop_details;
-  return failureOfStopReason(request.model, res.status, response, stopDetails) ?? { ok: true, status: res.status, response };
+  return (
+    failureOfStopReason(request.model, res.status, response, stopDetails) ??
+    failureOfToolCalls(res.status, response) ?? { ok: true, status: res.status, response }
+  );
 }
 
 function normalizeAnthropic(raw: unknown): NormalizedResponse {
@@ -317,7 +323,8 @@ async function executeGoogle(
   }
 
   if (!res.ok) return classifyHttpError(res.status, json);
-  return { ok: true, status: res.status, response: normalizeGoogle(json) };
+  const response = normalizeGoogle(json);
+  return failureOfToolCalls(res.status, response) ?? { ok: true, status: res.status, response };
 }
 
 function normalizeGoogle(raw: unknown): NormalizedResponse {
@@ -497,13 +504,27 @@ async function executeOpenAICompatible(
   return openAILikeResult(request.model, res.status, json);
 }
 
-/** alpha.147 (R2) — an OpenAI-shaped 200: an answer, or the refusal its `native_finish_reason` says it is. */
+/**
+ * alpha.147 (R2) — an OpenAI-shaped 200: an answer, or the refusal its `native_finish_reason` says it is, or
+ * (alpha.148, R2) a tool call that was cut or whose arguments do not parse.
+ */
 function openAILikeResult(model: string, status: number, json: unknown): ExecuteResult {
   const response = normalizeOpenAILike(json);
   const choice = (json as { choices?: Array<{ native_finish_reason?: unknown; message?: unknown }> } | null)?.choices?.[0];
   return (
     refusalOfNativeStop(model, status, response, choice?.native_finish_reason, stopDetailsIn(choice, choice?.message, json)) ??
+    failureOfToolCalls(status, response, openAIToolCalls(json).unparsed) ??
     { ok: true, status, response }
+  );
+}
+
+/** The tool calls of an OpenAI-shaped body: those whose arguments parse, and the names of those whose arguments do not (alpha.148, R2). */
+function openAIToolCalls(raw: unknown): ReturnType<typeof splitToolCalls> {
+  const r = raw as { choices?: Array<{ message?: { tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: unknown } }> } }> } | null;
+  return splitToolCalls(
+    (r?.choices?.[0]?.message?.tool_calls ?? [])
+      .filter((tc) => tc.function?.name)
+      .map((tc, i) => ({ id: tc.id ?? `tc-${i}`, name: tc.function!.name!, args: tc.function?.arguments })),
   );
 }
 
@@ -513,7 +534,7 @@ function normalizeOpenAILike(raw: unknown): NormalizedResponse {
     choices?: Array<{
       message?: {
         content?: string | null;
-        tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
+        tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: unknown } }>;
       };
       finish_reason?: string;
     }>;
@@ -535,13 +556,7 @@ function normalizeOpenAILike(raw: unknown): NormalizedResponse {
     ? ((raw as { provider: string }).provider)
     : undefined;
 
-  const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? [])
-    .filter((tc) => tc.function?.name)
-    .map((tc, i) => ({
-      id: tc.id ?? `tc-${i}`,
-      name: tc.function!.name!,
-      args: tryParseJson(tc.function?.arguments) ?? {},
-    }));
+  const { toolCalls } = openAIToolCalls(raw);
 
   const u = r.usage ?? {};
   const tokens: NormalizedTokens = {
@@ -827,16 +842,6 @@ function terminalError(status: number, code: string, message: string): ExecuteEr
 
 function retryableError(status: number, code: string, message: string, raw: unknown): ExecuteErr {
   return { ok: false, status, errorType: 'retryable', errorCode: code, message, raw };
-}
-
-function tryParseJson(s: string | undefined): Record<string, unknown> | undefined {
-  if (typeof s !== 'string' || s.length === 0) return undefined;
-  try {
-    const parsed = JSON.parse(s);
-    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 // Exposed for unit tests.

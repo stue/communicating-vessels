@@ -16,9 +16,9 @@
  * Builder B owns this file (alpha.41 Phase 0 contract). Builder A wires the
  * rule into the advisor pipeline via `advisor-rules/index.ts`.
  *
- * Severity: `info`. The advisory is a recommendation; consumer acts via
- * `markPromoteReadyHandled({ resolution: 'promoted' })` once they've
- * migrated.
+ * Severity: `info`. The advisory is a recommendation; it stops once the
+ * consumer's selected model is no longer the finding's current one. (was: a
+ * call of `markPromoteReadyHandled`, which reached nothing, until alpha.148.)
  *
  * Silent when:
  *   - the promote-ready brain runtime isn't active (consumer opted out)
@@ -163,8 +163,7 @@ export function advisorRulePromoteReady(
   const message =
     `Probe found ${top.candidateModel} produces equivalent-or-better outputs ` +
     `vs ${top.currentModel} on ${top.sampleN} recent ${top.archetype} prompts ` +
-    `(pass rate ${pctPass}%, avg score ${score}/5${costClause}). ` +
-    `Consider promoting via markPromoteReadyHandled.`;
+    `(pass rate ${pctPass}%, avg score ${score}/5${costClause}).`;
 
   return [
     {
@@ -172,9 +171,8 @@ export function advisorRulePromoteReady(
       code: 'promote-ready',
       message,
       suggestion:
-        `Migrate ${top.archetype} traffic from ${top.currentModel} to ${top.candidateModel}, ` +
-        `then call markPromoteReadyHandled({ appId, archetype: '${top.archetype}', ` +
-        `family: '${top.family}', resolution: 'promoted' }) to silence this advisory.`,
+        `Migrate ${top.archetype} traffic from ${top.currentModel} to ${top.candidateModel}. ` +
+        `The advisory stops when ${top.currentModel} is no longer the model selected here.`,
       // alpha.36 architectural field — not a no-ai-needed case.
       recommendedArchitecture: undefined,
       docsUrl:

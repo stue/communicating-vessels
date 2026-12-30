@@ -58,6 +58,7 @@ import {
   captureGoldenIr,
 } from './golden.js';
 import { execute, applyOverrides, maskKeys, outputCapOf, callerOutputCap, type ExecuteOk, type ExecuteResult } from './execute.js';
+import { isOutputCapStop } from './streaming.js';
 import { isModelReachable, isSameModelRetryEnabledFromEnv, resolveProviderKey } from './env.js';
 import { keyFingerprintSync } from './key-health.js';
 import { inferProviderFromId } from './profiles.js';
@@ -772,13 +773,13 @@ export async function call(ir: PromptIR, opts: CallOptions = {}): Promise<CallRe
     // a recorded trace with a caller cap of 700). Both caps are read as execute()
     // sends them (`applyOverrides`, the function execute() itself merges with).
     const retryRequest =
-      !validated.ok && isTruncationCode(validated.errorCode)
+      !validated.ok && isTruncation(validated)
         ? raiseOutputBudget(activeCompile.request, targetProfile)
         : activeCompile.request;
     if (
       !retrySuppressionNote &&
       !validated.ok &&
-      isTruncationCode(validated.errorCode) &&
+      isTruncation(validated) &&
       sameModelRetryEnabled &&
       !retriedSameModel
     ) {
@@ -1970,8 +1971,7 @@ function validateStructuredContract(
   // Gap 2: truncated output is unusable for structured. Anthropic emits
   // `max_tokens`, Google emits `MAX_TOKENS`, OpenAI emits `length`. Compare
   // case-insensitively so we catch all three.
-  const finish = (exec.response.finishReason ?? '').toLowerCase();
-  const cutAtCap = finish === 'max_tokens' || finish === 'length';
+  const cutAtCap = isOutputCapStop(exec.response.finishReason);
 
   if (!ir.constraints?.structuredOutput) {
     // alpha.138 (R1) — a text answer cut at the cap is a failure only when the
@@ -2121,16 +2121,25 @@ function isStructuredContractViolation(code: string | undefined): boolean {
 
 /**
  * alpha.138 (R1) — the codes the one-shot same-model retry acts on: the two
- * structured-contract violations, and a text answer cut at the cap under
- * `lengthIsFailure` (treated as the structured truncation is).
+ * structured-contract violations, a text answer cut at the cap under
+ * `lengthIsFailure` (treated as the structured truncation is), and (alpha.148,
+ * R2) a tool call that was cut or does not parse.
  */
 function qualifiesForSameModelRetry(code: string | undefined): boolean {
-  return isStructuredContractViolation(code) || code === 'max_tokens_on_text_output';
+  return isStructuredContractViolation(code) || code === 'max_tokens_on_text_output' || code === 'max_tokens_on_tool_call';
 }
 
 /** alpha.138 (R1) — an answer cut at the output cap, structured or text: the retry raises the cap. */
 function isTruncationCode(code: string | undefined): boolean {
   return code === 'max_tokens_on_structured_output' || code === 'max_tokens_on_text_output';
+}
+
+/**
+ * alpha.148 (R2) — was this answer cut at the cap: the two codes above, or a cut tool call. A tool call whose arguments
+ * do not parse under another stop reason has the same code and was not cut: it is re-sent as it is.
+ */
+function isTruncation(v: Extract<Validated, { ok: false }>): boolean {
+  return isTruncationCode(v.errorCode) || (v.errorCode === 'max_tokens_on_tool_call' && isOutputCapStop(v.discarded?.finishReason));
 }
 
 /** The result of validating one exec: served, or a failure (a text answer cut at the cap carries its text and its usage). */
@@ -2140,15 +2149,17 @@ type Validated =
 
 /**
  * alpha.138 (R1) — the cut text, what it was billed and who served it, for the attempt row, only on a failure that
- * carries them. alpha.146 — a refusal's reported usage and who served it, never its text.
+ * carries them. alpha.146 — a refusal's reported usage and who served it, never its text. alpha.148 (R2) — a cut tool
+ * call's too, with the text the model wrote beside it, never the call.
  */
 function cutAnswerOf(v: Validated): Pick<CallAttempt, 'truncatedText' | 'tokens' | 'servedModel'> {
   if (v.ok) return {};
   const refused = v.refusal !== undefined;
-  if (!refused && typeof v.truncatedText !== 'string') return {};
-  const answer = refused ? v.discarded : v.cutAnswer;
+  const text = v.cutToolCall?.text ?? v.truncatedText;
+  if (!refused && typeof text !== 'string') return {};
+  const answer = v.cutAnswer ?? v.discarded;
   return {
-    ...(refused ? {} : { truncatedText: v.truncatedText }),
+    ...(refused ? {} : { truncatedText: text }),
     ...(answer ? { tokens: billedTokensOf(answer.tokens) } : {}),
     ...(answer?.servedModel === undefined ? {} : { servedModel: answer.servedModel }),
   };
@@ -2156,7 +2167,7 @@ function cutAnswerOf(v: Validated): Pick<CallAttempt, 'truncatedText' | 'tokens'
 
 /**
  * What the failure row of a text answer cut at the cap, of a refusal or of a schema stop (alpha.146:
- * a 200 that reports its usage) carries beyond any other failure row: the
+ * a 200 that reports its usage), or of a cut tool call (alpha.148) carries beyond any other failure row: the
  * columns the success row fills from the same response. The cache-read count is also what prices the
  * row right (without it a cached prompt is priced at the full input price). Nothing for any other
  * failure: its row is written as before. A refusal reports its usage whether or not it is billed, and no
@@ -2326,6 +2337,7 @@ function callerCapCancelsRaise(
  *   - errorCode === 'max_tokens_on_structured_output' → 'cliff'
  *   - errorCode === 'structured_output_parse_failed'  → 'cliff'
  *   - errorCode === 'schema_enforcement_failed' (alpha.146) → 'cliff'
+ *   - errorCode === 'max_tokens_on_tool_call' (alpha.148) → 'cliff'
  *   - errorCode === 'refusal', 'model_rejects_request' (alpha.146) → 'provider_error'
  *   - errorCode === 'cost_cap_exceeded' (alpha.10+)   → 'cost_cap'
  *   - errorCode === 'auth' or 'auth_inferred' (alpha.14) → 'provider_auth_failed'
@@ -2399,6 +2411,8 @@ export function attemptFailureInWords(a: Pick<CallAttempt, 'errorCode'>): { verb
       return { verb: 'failed', why: 'its answer was cut off before the JSON was complete' };
     case 'max_tokens_on_text_output':
       return { verb: 'failed', why: 'its answer was cut off at the output cap' };
+    case 'max_tokens_on_tool_call':
+      return { verb: 'failed', why: 'a tool call in its answer was cut off or did not parse' };
     case 'native_parts_other_provider':
       return { verb: 'was skipped', why: PARTS_WITHHELD_WHY };
     case 'structured_output_parse_failed':
@@ -2821,7 +2835,8 @@ function normalizeFallbackReason(
     code === 'max_tokens_on_structured_output' ||
     code === 'structured_output_parse_failed' ||
     code === 'schema_enforcement_failed' || // alpha.146 (R2)
-    code === 'max_tokens_on_text_output' // alpha.138 (R1)
+    code === 'max_tokens_on_text_output' || // alpha.138 (R1)
+    code === 'max_tokens_on_tool_call' // alpha.148 (R2)
   ) {
     return 'cliff';
   }

@@ -30,6 +30,8 @@
 
 import type { IntentArchetypeName } from './dialect.js';
 import type { ModelProfile } from './profiles.js';
+import { allProfilesRaw } from './profiles.js';
+import { RETIRING_WORDS, clearsFloor, compareStamps, familyOrder, replacementAmong, scoreOn, whyNotNamed } from './family-replacement.mjs';
 import { loadModelsFromBrain } from './models-brain.js';
 import { ARCHETYPE_FLOOR_DEFAULT } from './compatibility.js';
 import { getStaleExclusionFindings } from './exclusion-findings-brain.js';
@@ -169,9 +171,7 @@ function archetypePerfFor(
   profile: ModelProfile,
   archetype: IntentArchetypeName | undefined,
 ): number {
-  if (!archetype) return 0;
-  const score = profile.archetypePerf?.[archetype];
-  return typeof score === 'number' ? score : 5;
+  return scoreOn(archetype, profile.archetypePerf);
 }
 
 /**
@@ -213,9 +213,7 @@ function selectCandidates(
     // time, per profile-side default).
     if (profile.active === false) continue;
     // Step 3: archetype gate (TRANSLATOR_FLOOR === ARCHETYPE_FLOOR_DEFAULT).
-    if (archetype) {
-      if (archetypePerfFor(profile, archetype) < ARCHETYPE_FLOOR_DEFAULT) continue;
-    }
+    if (!clearsFloor(archetype, profile.archetypePerf)) continue;
     // Step 4: per-(appId, archetype) exclusion filter.
     if (excluded.has(profile.id)) continue;
     out.push(profile);
@@ -241,25 +239,7 @@ function selectCandidates(
  * ISO dates (`2026-09-03`) still order correctly: their segments are numeric.
  */
 export function compareVersionAdded(a: string | undefined, b: string | undefined): number {
-  if (a === b) return 0;
-  if (a === undefined) return -1; // unstamped = oldest; in the DESC head order it sorts last
-  if (b === undefined) return 1;
-  const segs = (v: string) => v.split(/[.\-]/);
-  const sa = segs(a);
-  const sb = segs(b);
-  const n = Math.max(sa.length, sb.length);
-  for (let i = 0; i < n; i++) {
-    const x = sa[i];
-    const y = sb[i];
-    if (x === undefined) return -1; // shorter (a prefix) sorts first
-    if (y === undefined) return 1;
-    if (x === y) continue;
-    const nx = /^\d+$/.test(x) ? Number(x) : NaN;
-    const ny = /^\d+$/.test(y) ? Number(y) : NaN;
-    if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx < ny ? -1 : 1;
-    return x < y ? -1 : 1;
-  }
-  return 0;
+  return compareStamps(a, b);
 }
 
 /**
@@ -271,16 +251,7 @@ function sortCandidates(
   candidates: ModelProfile[],
   archetype: IntentArchetypeName | undefined,
 ): ModelProfile[] {
-  const sorted = [...candidates];
-  sorted.sort((a, b) => {
-    const perfA = archetypePerfFor(a, archetype);
-    const perfB = archetypePerfFor(b, archetype);
-    if (perfA !== perfB) return perfB - perfA;
-    const byVersion = compareVersionAdded(b.versionAdded, a.versionAdded); // DESC
-    if (byVersion !== 0) return byVersion;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-  return sorted;
+  return [...candidates].sort(familyOrder(archetype));
 }
 
 /**
@@ -306,6 +277,49 @@ export function getRecommendedPrimary(
   // Step 6 + 8: sort and pick top.
   const sorted = sortCandidates(candidates, opts.archetype);
   return sorted[0]?.id ?? opts.fallback;
+}
+
+/** alpha.148 — the lifecycle words a model's provider is on record for: the brain's row's, and the bundle's. */
+function providerWords(id: string): Array<string | undefined> {
+  const bundled = allProfilesRaw().find((p) => p.id === id);
+  return [loadModelsFromBrain().get(id)?.providerLifecycle?.status, bundled?.providerLifecycle?.status];
+}
+
+/** alpha.148 — does the provider's own page have the model on its way out, by the brain's row or by the bundle's? */
+export function providerRetires(id: string): boolean {
+  return providerWords(id).some((w) => w !== undefined && RETIRING_WORDS.includes(w));
+}
+
+/**
+ * alpha.148 — may the stale-model line name `target` as the move from `selected`? Inside a family `whyNotNamed` says
+ * (family-replacement.mjs). A target of another family is only ever a recorded replacement of a chain head
+ * (`chainHeadReplaced`), whose dates the test holds; there only its provider's word is asked.
+ */
+export function mayReplace(target: string, selected: string): boolean {
+  const family = (id: string) => familyOf(loadModelsFromBrain().get(id) ?? ({ id } as ModelProfile));
+  if (family(target) !== family(selected)) return !providerRetires(target);
+  return whyNotNamed({ id: target, words: providerWords(target) }, selected) === undefined;
+}
+
+/**
+ * alpha.148 — the model of its family the stale-model line may name as the move from `selected`, by the one rule
+ * (`replacementAmong`, family-replacement.mjs), over the candidates every family pick has: `current`, active, at or above
+ * the archetype floor, not one this app has ruled to keep excluded.
+ */
+export function replacementInFamily(opts: {
+  selected: string;
+  family: string;
+  archetype?: IntentArchetypeName;
+  appId?: string;
+}): { target: string; isHead: boolean } | undefined {
+  const current = new Set(allProfilesRaw().filter((p) => p.status === 'current').map((p) => p.id));
+  const candidates = selectCandidates(loadModelsFromBrain(), opts.family, opts.archetype, opts.appId);
+  const { target, isHead } = replacementAmong(
+    opts.selected,
+    opts.archetype,
+    candidates.map((p) => ({ id: p.id, archetypePerf: p.archetypePerf, versionAdded: p.versionAdded, words: providerWords(p.id), currentInBundle: current.has(p.id) })),
+  );
+  return target === undefined ? undefined : { target, isHead };
 }
 
 /**

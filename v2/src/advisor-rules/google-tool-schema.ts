@@ -49,6 +49,22 @@
  * at any place but the top of the parameters and one level below it (the removal walks every
  * subschema keyword anyway: it is the same harmless copy).
  *
+ * A third measurement, 2026-12-28 at 06:01:58Z (alpha.148, R3), direct to the same endpoint, function
+ * calling forced, one tool `save(type, title)`, ten calls a row on gemini-3.5-flash-lite and on
+ * gemini-4-carbon. The record is kgauto's own, not published.
+ *
+ *   4. `const: 'catalog_entry'` on the string parameter `type` is refused: HTTP 400, `Invalid JSON
+ *      payload received. Unknown name "const" at 'tools[0].function_declarations[0].…`, 10 of 10
+ *      on each. The same parameter with `enum: ['catalog_entry']` was taken (HTTP 200) and came back
+ *      with that value, 10 of 10 on each.
+ *
+ * So a `const` that is a string goes out as the `enum` of its one value. Google's `enum` is a
+ * `string array`, "Possible values of the element of Type.STRING with enum format"
+ * (https://aistudio.google.com/api-reference/caching, `Schema`, read 2026-12-29T21:53Z), so a `const`
+ * of any other type has no `enum` to become: it is left out, and the advisory says so. On the same
+ * page `type` is "required" on a `Schema`: a string `const` with no `type` beside it gets `string`.
+ * Not measured: a `const` that is the empty string.
+ *
  * A later measurement on another id is a row added to the table it belongs to; the advisory
  * sentences are written from the tables.
  */
@@ -87,6 +103,8 @@ export interface GoogleToolMeasurement {
 const RECORDS_FORCED = "kgauto's own records of 2026-12-11 (the forced calls), not published";
 const RECORDS_OTHER_CODEBASES = "kgauto's own records of 2026-12-11 (two other codebases' own tools), not published";
 
+const RECORDS_CONST = "kgauto's own records of 2026-12-28 (a const in a tool), not published";
+
 /** The one undeclared-object shape that was called, in the words R3 prints. */
 export const MEASURED_UNDECLARED_SHAPE =
   "an object with no `properties` key, one level below the top of a tool's parameters";
@@ -96,6 +114,12 @@ export const GOOGLE_KEY_REFUSAL_MEASUREMENTS: readonly GoogleToolMeasurement[] =
   { model: 'gemini-3.8-flash', date: '2026-12-11', shape: 'additionalProperties: {type: string} on a parameter', calls: 3, showed: 3, receipts: RECORDS_FORCED },
   { model: 'gemini-3.8-flash', date: '2026-12-11', shape: 'additionalProperties: false at the top of the parameters', calls: 3, showed: 3, receipts: RECORDS_FORCED },
   { model: 'gemini-3.5-flash-lite', date: '2026-12-11', shape: 'additionalProperties: {type: string} on a parameter', calls: 3, showed: 3, receipts: RECORDS_FORCED },
+]);
+
+/** Fault 3 (alpha.148) — `const` refused with HTTP 400. */
+export const GOOGLE_CONST_REFUSAL_MEASUREMENTS: readonly GoogleToolMeasurement[] = Object.freeze([
+  { model: 'gemini-3.5-flash-lite', date: '2026-12-28', shape: "const: 'catalog_entry' on a string parameter", calls: 10, showed: 10, receipts: RECORDS_CONST },
+  { model: 'gemini-4-carbon', date: '2026-12-28', shape: "const: 'catalog_entry' on a string parameter", calls: 10, showed: 10, receipts: RECORDS_CONST },
 ]);
 
 /** Fault 2 — an object parameter with no declared properties answered `{}`. */
@@ -190,13 +214,30 @@ export interface RemovedKinds {
   other: number;
 }
 
+/** alpha.148 (R3) — what the walk did with `const`. */
+export interface ConstKinds {
+  /** A string: sent as the `enum` of its one value, which says the same. */
+  toEnum: number;
+  /** Any other value: left out, so the model is not told the one value the place takes. */
+  removed: number;
+}
+
+/** What one walk counts. */
+interface Tally {
+  kinds: RemovedKinds;
+  consts: ConstKinds;
+}
+
 interface Stripped {
   value: unknown;
   removed: number;
 }
 
-function stripSchema(node: unknown, kinds: RemovedKinds): Stripped {
+function stripSchema(node: unknown, tally: Tally): Stripped {
+  const { kinds, consts } = tally;
   if (!isPlainObject(node)) return { value: node, removed: 0 };
+  // The one value the schema takes, where it is a string: it outranks an `enum` written beside it.
+  const only = typeof node['const'] === 'string' ? node['const'] : undefined;
   let removed = 0;
   let changed = false;
   const copy: Record<string, unknown> = {};
@@ -209,27 +250,39 @@ function stripSchema(node: unknown, kinds: RemovedKinds): Stripped {
       else kinds.other += 1;
       continue;
     }
+    if (k === 'const') {
+      changed = true;
+      if (only === undefined) {
+        consts.removed += 1;
+        continue;
+      }
+      consts.toEnum += 1;
+      if (!('type' in node)) copy['type'] = 'string';
+      copy['enum'] = [only];
+      continue;
+    }
+    if (k === 'enum' && only !== undefined) continue;
     let next = v;
     if ((SCHEMA_VALUED.has(k) || SCHEMA_ARRAYS.has(k)) && Array.isArray(v)) {
-      const parts = v.map((x) => stripSchema(x, kinds));
+      const parts = v.map((x) => stripSchema(x, tally));
       if (parts.some((p, i) => p.value !== v[i])) next = parts.map((p) => p.value);
       removed += parts.reduce((n, p) => n + p.removed, 0);
     } else if (SCHEMA_VALUED.has(k)) {
-      const s = stripSchema(v, kinds);
+      const s = stripSchema(v, tally);
       next = s.value;
       removed += s.removed;
     } else if (SCHEMA_MAPS.has(k) && isPlainObject(v)) {
       const mapCopy: Record<string, unknown> = {};
       let mapChanged = false;
       for (const [name, sub] of Object.entries(v)) {
-        const s = stripSchema(sub, kinds);
+        const s = stripSchema(sub, tally);
         mapCopy[name] = s.value;
         removed += s.removed;
         if (s.value !== sub) mapChanged = true;
       }
       if (mapChanged) next = mapCopy;
     }
-    // Every other keyword's value (`default`, `enum`, `const`, `examples`, `required`, …) is
+    // Every other keyword's value (`default`, `enum`, `examples`, `required`, …) is
     // data, not a schema: carried as it is, whatever keys it holds.
     if (next !== v) changed = true;
     copy[k] = next;
@@ -246,15 +299,20 @@ function stripSchema(node: unknown, kinds: RemovedKinds): Stripped {
  * caller's object is never changed. With nothing removed, the caller's own object is returned
  * (the request is byte-equal to the one main sent); otherwise a copy, with every other key in
  * its order. `kinds` counts the removed values by kind (R2's suggestion reads it).
+ *
+ * alpha.148 (R3) — `const`, at the same places and depths: a string becomes the `enum` of its one
+ * value, any other value is left out; `consts` counts both. `removed` counts `additionalProperties`
+ * alone, as before.
  */
 export function googleToolParameters(schema: Record<string, unknown>): {
   parameters: Record<string, unknown>;
   removed: number;
   kinds: RemovedKinds;
+  consts: ConstKinds;
 } {
-  const kinds: RemovedKinds = { closed: 0, typed: 0, other: 0 };
-  const s = stripSchema(schema, kinds);
-  return { parameters: s.value as Record<string, unknown>, removed: s.removed, kinds };
+  const tally: Tally = { kinds: { closed: 0, typed: 0, other: 0 }, consts: { toEnum: 0, removed: 0 } };
+  const s = stripSchema(schema, tally);
+  return { parameters: s.value as Record<string, unknown>, removed: s.removed, ...tally };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -406,7 +464,8 @@ function keySuggestion(kinds: RemovedKinds): string {
  * Two advisories at most, one each per call (never one a tool), for a Google target on the
  * direct route:
  *   - R2 `google-tool-schema-key-removed` (info): the lowering left `additionalProperties` out
- *     of the tools named.
+ *     of the tools named; since alpha.148 also, or alone, a `const` whose value is not a string. A
+ *     string `const` is not named: the `enum` it goes out as says the same.
  *   - R3 `google-tool-object-without-properties` (info since alpha.141; warn before): object
  *     parameters with no declared properties, named `tool (path, path)`, with both measurements.
  * Posture-independent: both are facts about the request, not recommendations.
@@ -419,27 +478,49 @@ export function advisorRuleGoogleToolSchema(ctx: GoogleToolSchemaContext): BestP
 
   const kinds: RemovedKinds = { closed: 0, typed: 0, other: 0 };
   const keyed: string[] = [];
+  const constLess: string[] = [];
   for (const t of tools) {
     const g = googleToolParameters(t.parameters ?? { type: 'object', properties: {} });
+    if (g.consts.removed > 0) constLess.push(t.name);
     if (g.removed === 0) continue;
     keyed.push(t.name);
     kinds.closed += g.kinds.closed;
     kinds.typed += g.kinds.typed;
     kinds.other += g.kinds.other;
   }
+  const said: string[] = [];
   if (keyed.length > 0) {
+    said.push(
+      `kgauto left the JSON-Schema keyword additionalProperties out of the parameters it sends Google for ` +
+      `${keyed.length === 1 ? 'the tool' : 'the tools'} ${keyed.join(', ')}, wherever it stood. ` +
+      `Google refused a tool carrying it, at the top of the parameters or on a parameter one level below, with HTTP 400 ` +
+      `INVALID_ARGUMENT ("Invalid JSON payload received. Unknown name \\"additionalProperties\\"" at the place where the ` +
+      `keyword stood, "Cannot find field.") in every call measured direct to its API: ` +
+      `${measuredOn(GOOGLE_KEY_REFUSAL_MEASUREMENTS)}. ${notCalledClause(GOOGLE_KEY_REFUSAL_MEASUREMENTS, ctx.target)} ` +
+      `Your tool definitions are not changed, and the requests kgauto writes for other providers carry the keyword as you wrote it.`,
+    );
+  }
+  if (constLess.length > 0) {
+    said.push(
+      `kgauto left the JSON-Schema keyword const out of the parameters it sends Google for ` +
+      `${constLess.length === 1 ? 'the tool' : 'the tools'} ${constLess.join(', ')}, wherever its value is not a string. ` +
+      `Google refused a tool carrying it with HTTP 400 ("Invalid JSON payload received. Unknown name \"const\"") in every call ` +
+      `measured direct to its API: ${measuredOn(GOOGLE_CONST_REFUSAL_MEASUREMENTS)}. ` +
+      `${notCalledClause(GOOGLE_CONST_REFUSAL_MEASUREMENTS, ctx.target)} A const that is a string goes out as an enum of its one ` +
+      `value; Google's enum holds strings only. Your tool definitions are not changed.`,
+    );
+  }
+  if (said.length > 0) {
     out.push({
       level: 'info',
       code: GOOGLE_TOOL_KEY_REMOVED_CODE,
-      message:
-        `kgauto left the JSON-Schema keyword additionalProperties out of the parameters it sends Google for ` +
-        `${keyed.length === 1 ? 'the tool' : 'the tools'} ${keyed.join(', ')}, wherever it stood. ` +
-        `Google refused a tool carrying it, at the top of the parameters or on a parameter one level below, with HTTP 400 ` +
-        `INVALID_ARGUMENT ("Invalid JSON payload received. Unknown name \\"additionalProperties\\"" at the place where the ` +
-        `keyword stood, "Cannot find field.") in every call measured direct to its API: ` +
-        `${measuredOn(GOOGLE_KEY_REFUSAL_MEASUREMENTS)}. ${notCalledClause(GOOGLE_KEY_REFUSAL_MEASUREMENTS, ctx.target)} ` +
-        `Your tool definitions are not changed, and the requests kgauto writes for other providers carry the keyword as you wrote it.`,
-      suggestion: keySuggestion(kinds),
+      message: said.join(' '),
+      suggestion:
+        keySuggestion(kinds) +
+        (constLess.length > 0
+          ? ' Where a const that is not a string was left out, Google is not told the one value the parameter takes: write it in ' +
+            "the parameter's description, or set it on your side when the call comes back."
+          : ''),
       docsUrl: DOCS_URL,
     });
   }

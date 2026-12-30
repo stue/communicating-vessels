@@ -197,12 +197,13 @@ export {
   GOOGLE_TOOL_KEY_REMOVED_CODE,
   GOOGLE_TOOL_OBJECT_UNDECLARED_CODE,
   GOOGLE_REFUSED_TOOL_SCHEMA_KEY,
+  GOOGLE_CONST_REFUSAL_MEASUREMENTS,
   googleToolParameters,
   undeclaredObjectParameters,
   GOOGLE_UNDECLARED_OBJECT_MEASUREMENTS,
   GOOGLE_UNDECLARED_OBJECT_NOT_FORCED_MEASUREMENTS,
 } from './advisor-rules/google-tool-schema.js';
-export type { GoogleToolMeasurement, UndeclaredObjectFinding, RemovedKinds } from './advisor-rules/google-tool-schema.js';
+export type { GoogleToolMeasurement, UndeclaredObjectFinding, RemovedKinds, ConstKinds } from './advisor-rules/google-tool-schema.js';
 export type {
   GoldenRunComposition,
   CompositionCaseInput,
@@ -481,9 +482,7 @@ export type {
 export {
   getActionableAdvisories,
   markAdvisoryResolved,
-  // alpha.39 — per-finding silencer for the alpha.38
-  // stale-exclusion-candidate advisor. Direct PostgREST PATCH via the
-  // consumer's brain credentials; mirrors markAdvisoryResolved shape.
+  // alpha.39 — deprecated in alpha.148 (R7): writes nothing, answers `not_available`.
   markExclusionFindingHandled,
   // alpha.83 (migration 054, tt-intel s118) — burst-vs-rate on an advisory's
   // OWN evidence window. Exported because a consumer rendering advisories
@@ -535,8 +534,7 @@ export type {
 // consumer that wants to know if brain-query is wired for a given table.
 export { isBrainQueryActiveFor } from './brain-query.js';
 
-// alpha.23 — per-axis metrics RPC (s78 Phase 3 substrate). Caller-driven
-// query; NO composite score — aggregation is downstream consumer policy.
+// alpha.23 — deprecated in alpha.148 (R7): makes no request, answers null.
 export { getPerAxisMetrics } from './brain-query.js';
 export type { GetPerAxisMetricsOpts } from './brain-query.js';
 
@@ -670,7 +668,7 @@ export type { ChainModelEntry } from './ir.js';
 // Per-tenant SWR cache + per-finding silencer API for the autonomous
 // promotion-probe-watcher. The compile-time `promote-ready` advisor rule
 // (wired by Builder A's advisor-rules/index.ts) reads via loadPromoteReady
-// Findings; consumers silence handled findings via markPromoteReadyHandled.
+// Findings. markPromoteReadyHandled is deprecated in alpha.148 (R7): it writes nothing.
 export {
   markPromoteReadyHandled,
 } from './promote-ready-brain.js';

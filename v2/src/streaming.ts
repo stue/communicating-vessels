@@ -78,6 +78,11 @@ export interface AnsweredFailure {
   modelRejects?: ModelRejectsKind;
   /** alpha.146 (R1, R2) — the usage, stop reason and served model of a response that must be discarded. */
   discarded?: Pick<NormalizedResponse, 'tokens' | 'finishReason' | 'servedModel'>;
+  /**
+   * alpha.148 (R2) — on a `max_tokens_on_tool_call`: the text the model wrote beside its tool calls, and how many
+   * calls it had begun. Never their arguments: a part of a call is not a call.
+   */
+  cutToolCall?: { text: string; calls: number };
 }
 
 /**
@@ -154,6 +159,108 @@ export function refusalOfNativeStop(
 ): Extract<StreamingResult, { ok: false }> | undefined {
   if (nativeFinishReason !== 'refusal') return undefined;
   return failureOfStopReason(model, status, { ...response, finishReason: 'refusal' }, stopDetails);
+}
+
+/** alpha.148 (R2) — does this stop reason say the answer was cut at the output cap? Anthropic `max_tokens`, Google `MAX_TOKENS`, OpenAI `length`. */
+export function isOutputCapStop(finishReason: string | undefined): boolean {
+  const finish = (finishReason ?? '').toLowerCase();
+  return finish === 'max_tokens' || finish === 'length';
+}
+
+/**
+ * alpha.148 (R2) — a tool call's arguments as they came off the wire, or undefined where they are no arguments a tool can
+ * be run with. The value is the provider's, so it is `unknown`: the OpenAI shape promises a JSON string,
+ * and nothing holds an OpenAI-shaped provider to it (fix pass 3; a `null` or an object threw here until then).
+ *   nothing (`null`, `undefined`, an empty string, the string `null`) — a call with no arguments, `{}`;
+ *   an object — taken as it is, and so is an array that arrives parsed;
+ *   a string that is a JSON object — parsed;
+ *   any other value, a string that is a JSON array among them (fix pass 4) — undefined, never `{}`: a consumer would run the tool with no arguments.
+ */
+export function readToolArgs(args: unknown): Record<string, unknown> | undefined {
+  if (args === null || args === undefined) return {};
+  if (typeof args === 'object') return args as Record<string, unknown>;
+  if (typeof args !== 'string') return undefined;
+  if (args.trim() === '') return {};
+  try {
+    const parsed: unknown = JSON.parse(args);
+    if (parsed === null) return {};
+    return typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A streamed tool call as it builds up: its arguments come in pieces of a string, or (fix pass 3) whole, as an object. */
+interface ToolBuffer {
+  id: string;
+  name: string;
+  argsJson: string;
+  whole?: object;
+  /** What Anthropic's opening event held where that was no object: not its documented shape, read only when no piece follows. */
+  start?: string;
+}
+
+/** Add what one event carries of a call's arguments. True where it carried any. */
+function addToolArgs(buf: ToolBuffer, piece: unknown): boolean {
+  if (piece === null || piece === undefined || piece === '') return false;
+  if (typeof piece === 'object') buf.whole = piece;
+  else buf.argsJson += String(piece);
+  return true;
+}
+
+/** The pieces, where any came; else the object, where one did; else what the opening event held. */
+const bufferedCall = (b: ToolBuffer) => ({ id: b.id, name: b.name, args: b.argsJson !== '' ? b.argsJson : (b.whole ?? b.start) });
+
+/** alpha.148 (R2) — the calls whose arguments can be read, and the names of those whose arguments cannot. */
+export function splitToolCalls(
+  calls: ReadonlyArray<{ id: string; name: string; args: unknown }>,
+): { toolCalls: ToolCall[]; unparsed: string[] } {
+  const toolCalls: ToolCall[] = [];
+  const unparsed: string[] = [];
+  for (const c of calls) {
+    const args = readToolArgs(c.args);
+    if (args) toolCalls.push({ id: c.id, name: c.name, args });
+    else unparsed.push(c.name);
+  }
+  return { toolCalls, unparsed };
+}
+
+/**
+ * alpha.148 (R2) — the failure a 200 is when a tool call in it cannot be run as written, or undefined when it is an
+ * answer: a tool call in an answer cut at the output cap ("If Claude's response is cut off because it hit the
+ * `max_tokens` limit, and the truncated response contains an incomplete tool use block, you'll need to retry the
+ * request with a higher `max_tokens` value to get the full tool use", Handling stop reasons, read
+ * 2026-12-29T21:42Z), or a call whose arguments do not parse, whatever the stop reason. One derivation for the four
+ * wire shapes, single-shot and streamed. The page does not say which block was cut, so every call of a cut answer
+ * counts, a complete one before it included. The message names the tools and quotes no argument.
+ */
+export function failureOfToolCalls(
+  status: number,
+  response: NormalizedResponse,
+  unparsed: readonly string[] = [],
+): Extract<StreamingResult, { ok: false }> | undefined {
+  const calls = response.toolCalls.length + unparsed.length;
+  const cut = isOutputCapStop(response.finishReason);
+  if (calls === 0 || (!cut && unparsed.length === 0)) return undefined;
+  const names = [...new Set([...response.toolCalls.map((c) => c.name), ...unparsed])].join(', ');
+  return {
+    ok: false,
+    status,
+    errorType: 'retryable',
+    errorCode: 'max_tokens_on_tool_call',
+    message: cut
+      ? `Provider returned finishReason="${response.finishReason}" with a tool call in the answer (${names}) — the answer was cut at the output cap, so the call may be incomplete and is not handed on`
+      : `The arguments of a tool call (${[...new Set(unparsed)].join(', ')}) are not a JSON object (finishReason="${response.finishReason ?? 'none'}") — the call is not handed on`,
+    raw: response.raw,
+    fallbackClass: 'quality',
+    tokens: {
+      input: response.tokens.input,
+      output: response.tokens.output,
+      ...(response.tokens.thinking === undefined ? {} : { thinking: response.tokens.thinking }),
+    },
+    discarded: { tokens: response.tokens, finishReason: response.finishReason, servedModel: response.servedModel },
+    cutToolCall: { text: response.text, calls },
+  };
 }
 
 /** alpha.147 (R2) — a `stop_details` an OpenAI-shaped response carries: on the choice, its message or delta, or the body. */
@@ -369,7 +476,7 @@ export async function streamAnthropic(
   // been observed, so it is not read (Amendment A, closure item 3: no guessed key). (was: also read
   // the message_delta event and its `delta`, until 2026-11-12.)
   let inputTransformations: InputTransformation[] | undefined;
-  const toolBlocks = new Map<number, { id: string; name: string; argsJson: string }>();
+  const toolBlocks = new Map<number, ToolBuffer>();
 
   try {
     await parseSSEStream(res, (event) => {
@@ -400,12 +507,17 @@ export async function streamAnthropic(
       if (type === 'content_block_start') {
         const p = payload as {
           index?: number;
-          content_block?: { type?: string; id?: string; name?: string };
+          content_block?: { type?: string; id?: string; name?: string; input?: unknown };
         };
         const idx = p.index ?? 0;
         const block = p.content_block;
         if (block?.type === 'tool_use' && block.id && block.name) {
-          toolBlocks.set(idx, { id: block.id, name: block.name, argsJson: '' });
+          // `input` is `{}` here on Anthropic's own API and the arguments follow in pieces; where none follow, it is the call's.
+          const buf: ToolBuffer = { id: block.id, name: block.name, argsJson: '' };
+          // A string or a number is kept aside: it must neither run into the pieces that follow nor become `{}` where none do.
+          if (typeof block.input === 'object') addToolArgs(buf, block.input);
+          else if (block.input !== undefined) buf.start = String(block.input);
+          toolBlocks.set(idx, buf);
         }
         return;
       }
@@ -452,11 +564,8 @@ export async function streamAnthropic(
     guard.clear();
   }
 
-  const toolCalls: ToolCall[] = Array.from(toolBlocks.values()).map((b) => ({
-    id: b.id,
-    name: b.name,
-    args: tryParseJson(b.argsJson) ?? {},
-  }));
+  // alpha.148 (R2) — arguments that do not parse are a failure below, never `{}`.
+  const { toolCalls, unparsed } = splitToolCalls(Array.from(toolBlocks.values()).map(bufferedCall));
 
   const tokens: NormalizedTokens = {
     input: inputTokens,
@@ -478,7 +587,10 @@ export async function streamAnthropic(
   if (inputTransformations) response.inputTransformations = inputTransformations;
 
   // alpha.146 (R1, R2) — the text already handed to `onChunk` cannot be taken back; everything else is withheld.
-  return failureOfStopReason(request.model, res.status, response, stopDetails) ?? { ok: true, status: res.status, response };
+  return (
+    failureOfStopReason(request.model, res.status, response, stopDetails) ??
+    failureOfToolCalls(res.status, response, unparsed) ?? { ok: true, status: res.status, response }
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -557,10 +669,7 @@ export async function streamOpenAILike(
   let totalTokens: number | undefined;
   let cachedTokens: number | undefined;
   // Tool calls arrive as deltas indexed by `index` — accumulate by index.
-  const toolBuffers = new Map<
-    number,
-    { id: string; name: string; argsJson: string }
-  >();
+  const toolBuffers = new Map<number, ToolBuffer>();
 
   try {
     await parseSSEStream(res, (event) => {
@@ -581,7 +690,7 @@ export async function streamOpenAILike(
             tool_calls?: Array<{
               index?: number;
               id?: string;
-              function?: { name?: string; arguments?: string };
+              function?: { name?: string; arguments?: unknown };
             }>;
           };
           finish_reason?: string | null;
@@ -608,10 +717,7 @@ export async function streamOpenAILike(
             }
             if (tcDelta.id) buf.id = tcDelta.id;
             if (tcDelta.function?.name) buf.name += tcDelta.function.name;
-            if (tcDelta.function?.arguments) {
-              firstContent();
-              buf.argsJson += tcDelta.function.arguments;
-            }
+            if (addToolArgs(buf, tcDelta.function?.arguments)) firstContent();
           }
         }
 
@@ -635,13 +741,8 @@ export async function streamOpenAILike(
     guard.clear();
   }
 
-  const toolCalls: ToolCall[] = Array.from(toolBuffers.values())
-    .filter((b) => b.name.length > 0)
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      args: tryParseJson(b.argsJson) ?? {},
-    }));
+  // alpha.148 (R2) — arguments that do not parse are a failure below, never `{}`.
+  const { toolCalls, unparsed } = splitToolCalls(Array.from(toolBuffers.values()).filter((b) => b.name.length > 0).map(bufferedCall));
 
   const tokens: NormalizedTokens = {
     input: inputTokens,
@@ -661,7 +762,10 @@ export async function streamOpenAILike(
   if (ttftMs !== undefined) response.ttftMs = ttftMs;
 
   // alpha.147 (R2) — as on Anthropic's own wire: what went to `onChunk` cannot be taken back, the rest is withheld.
-  return refusalOfNativeStop(request.model, res.status, response, nativeFinishReason, stopDetails) ?? { ok: true, status: res.status, response };
+  return (
+    refusalOfNativeStop(request.model, res.status, response, nativeFinishReason, stopDetails) ??
+    failureOfToolCalls(res.status, response, unparsed) ?? { ok: true, status: res.status, response }
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -810,7 +914,7 @@ export async function streamGoogle(
   };
   if (ttftMs !== undefined) response.ttftMs = ttftMs;
 
-  return { ok: true, status: res.status, response };
+  return failureOfToolCalls(res.status, response) ?? { ok: true, status: res.status, response };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -908,18 +1012,6 @@ function parseSSEBlock(block: string): SSEEvent | undefined {
   }
   if (dataLines.length === 0) return undefined;
   return { event: eventName, data: dataLines.join('\n') };
-}
-
-function tryParseJson(s: string): Record<string, unknown> | undefined {
-  if (typeof s !== 'string' || s.length === 0) return undefined;
-  try {
-    const parsed = JSON.parse(s);
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**

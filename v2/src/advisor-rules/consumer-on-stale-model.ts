@@ -45,7 +45,7 @@
 import type { BestPracticeAdvisory, PromptIR } from '../ir.js';
 import type { ModelProfile } from '../profiles.js';
 import { tryGetProfile, lifecycleOnTheWayOut, providerDisplayName, retirementFloorClause } from '../profiles.js';
-import { deriveFamilyFromModelId, getRecommendedPrimary } from '../family-resolution.js';
+import { deriveFamilyFromModelId, getRecommendedPrimary, mayReplace, replacementInFamily } from '../family-resolution.js';
 import { getDefaultFallbackChain, chainHeadGroundingWord, chainHeadReplaced } from '../fallback.js';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -409,7 +409,11 @@ export function advisorRuleConsumerOnStaleModel(
  *   - the model heads the archetype's chain (bundled, or the brain's when warm)
  *     → `info`: it heads the chain whatever its `status`, said with the head entry's own
  *     grounding word (alpha.131; was: "it is there on measurement", until alpha.131).
- *   - the measured family head is another model → `warn` + `model-swap`.
+ *   - the measured family head is another model → `warn` + `model-swap`. alpha.148 — a target is named only where it is no
+ *     earlier release than the selected model and its own provider does not call it legacy, deprecated or retired
+ *     (`mayReplace`); where the target above fails that, the newest current model of the family that passes is named, and
+ *     where none passes the fact stands alone, in the words `locked` has. (was: `claude-sonnet-5-5` was told to move to
+ *     `claude-sonnet-5`, older and legacy itself, for the hours between R5 and this.)
  *   - the model is in no known family → `warn`, no head named.
  */
 function staleModelFromProfile(
@@ -421,7 +425,7 @@ function staleModelFromProfile(
   const w = lifecycleOnTheWayOut(profile);
   if (!profile || !w || w.by !== 'provider') return undefined;
 
-  const fact = `${providerDisplayName(profile.provider)} lists \`${profile.id}\` as ${w.word} (read ${w.readOn}${retirementFloorClause(w)})`;
+  const fact = lifecycleFact(profile, w);
   const archetype = ir.intent.archetype;
 
   const family = profile.family ?? deriveFamilyFromModelId(profile.id);
@@ -469,7 +473,7 @@ function staleModelFromProfile(
         `The provider's word reaches you here and as \`providerLifecycle\` on the profile; the head moves in a release that cites the golden run.`,
       docsUrl: w.url ?? DOCS_URL,
     };
-  } else if (chainHead && chainHead !== profile.id && chainHeadReplaced(archetype, chainHead, profile.id)) {
+  } else if (chainHead && chainHead !== profile.id && chainHeadReplaced(archetype, chainHead, profile.id) && mayReplace(chainHead, profile.id)) {
     // alpha.130 (amendment B4) — where this release moved the archetype's head off this model, the
     // replacement is that chain head, said with the head entry's own grounding word
     // (`chainHeadGroundingWord`): *measured* only where the entry is measured and names its run.
@@ -486,17 +490,23 @@ function staleModelFromProfile(
       recommendedModels: [chainHead],
       docsUrl: w.url ?? DOCS_URL,
     };
-  } else if (family && familyHead && familyHead !== profile.id) {
-    // Elsewhere the family head, without the word *measured* — family resolution picks by status
-    // and stamp, not by a run (alpha.130, B4). (was: "the measured `<family>` head", until alpha.130.)
-    sentence = `${fact}; the \`${family}\` family head is \`${familyHead}\`.`;
+  } else if (family) {
+    // alpha.148 — one function decides the model that is named (family-replacement.mjs), here and in the daily watch.
+    const move = replacementInFamily({ selected: profile.id, family, archetype, appId: ir.appId });
+    if (!move) return { advisory: factAlone(profile, w), sentence: `${fact}.` };
+    // The family head, without the word *measured*: family resolution picks by status and stamp, not by a run (alpha.130, B4).
+    // (was: "the measured `<family>` head", until alpha.130.)
+    const what = move.isHead ? `the head of the "${family}" family` : `the newest current model of the "${family}" family`;
+    sentence = move.isHead
+      ? `${fact}; the \`${family}\` family head is \`${move.target}\`.`
+      : `${fact}; the newest current model of the \`${family}\` family is \`${move.target}\`.`;
     advisory = {
       level: 'warn',
       code: CONSUMER_ON_STALE_MODEL_RULE_CODE,
       message: sentence,
-      suggestion: `Migrate ${profile.id} → ${familyHead} for archetype "${archetype}". ${familyHead} is the head of the "${family}" family; ${profile.id} is ${w.word} on ${providerDisplayName(profile.provider)}'s page (read ${w.readOn}).`,
+      suggestion: `Migrate ${profile.id} → ${move.target} for archetype "${archetype}". ${move.target} is ${what}; ${profile.id} is ${w.word} on ${providerDisplayName(profile.provider)}'s page (read ${w.readOn}).`,
       recommendationType: 'model-swap',
-      recommendedModels: [familyHead],
+      recommendedModels: [move.target],
       docsUrl: w.url ?? DOCS_URL,
     };
   } else {
@@ -509,6 +519,44 @@ function staleModelFromProfile(
     };
   }
   return { advisory, sentence };
+}
+
+/**
+ * alpha.148 (R6) — what the rule says under `posture: 'locked'`: a fact about the model the caller pinned, and no advice.
+ * `locked` means no recommendations; it does not mean silence about a date the provider has set. It speaks when the
+ * provider's own page has the selected model on its way out (`legacy`, `deprecated` or `retired`) and either the word is
+ * `deprecated` or `retired`, or the page gives a date for the retirement ("not sooner than" is one). Silent for: a
+ * `legacy` with no date, or one "to be announced"; kgauto's own `status`, which is not the provider's word; and a model
+ * the page calls active, whose page gives a floor too, since the rule outside `locked` is silent there as well.
+ *
+ * One line: the provider's word, the date, the day the page was read. It names no other model (the page's own
+ * `replacement` included), carries no suggestion, and leaves the cron's findings out, since they are advice.
+ * `warn` where the word is `deprecated` or `retired`, else `info`.
+ */
+export function advisorRulePinnedModelRetirement(ctx: ConsumerOnStaleModelContext): BestPracticeAdvisory[] {
+  if (!ctx.selectedModelId) return [];
+  const profile = (ctx.resolveProfile ?? tryGetProfile)(ctx.selectedModelId);
+  const w = lifecycleOnTheWayOut(profile);
+  if (!profile || !w || w.by !== 'provider') return [];
+  const ending = w.word === 'deprecated' || w.word === 'retired';
+  const dated = w.retirementFloor !== undefined && w.retirementFloor !== 'tba';
+  if (!ending && !dated) return [];
+  return [factAlone(profile, w)];
+}
+
+/** The provider's word with no advice: what `locked` says, and since alpha.148 what is said where no model may be named. */
+function factAlone(profile: ModelProfile, w: NonNullable<ReturnType<typeof lifecycleOnTheWayOut>>): BestPracticeAdvisory {
+  return {
+    level: w.word === 'deprecated' || w.word === 'retired' ? 'warn' : 'info',
+    code: CONSUMER_ON_STALE_MODEL_RULE_CODE,
+    message: `${lifecycleFact(profile, w)}.`,
+    docsUrl: w.url ?? DOCS_URL,
+  };
+}
+
+/** The provider's word about one model, with the day its page was read and the retirement date where the page gives one. */
+function lifecycleFact(profile: ModelProfile, w: NonNullable<ReturnType<typeof lifecycleOnTheWayOut>>): string {
+  return `${providerDisplayName(profile.provider)} lists \`${profile.id}\` as ${w.word} (read ${w.readOn}${retirementFloorClause(w)})`;
 }
 
 const DOCS_URL = 'https://github.com/stue/communicating-vessels/blob/main/v2/README.md#structured-advisories-api-alpha29';

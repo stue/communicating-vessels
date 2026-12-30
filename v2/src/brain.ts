@@ -1642,9 +1642,10 @@ function castableCount(v: unknown): number | undefined {
  * whose message can hold characters of that answer, each with the fixed sentence an entry of
  * `walked_attempts` carries in its place. `structured_output_parse_failed`: the message is the JSON
  * parser's (src/call.ts, validateStructuredContract), which quotes the start of the answer.
- * `schema_enforcement_failed` (alpha.146): `call()`'s own message quotes nothing; a consumer's own entry could. The two
- * cap codes (`max_tokens_on_text_output`, `max_tokens_on_structured_output`) are not here: their
- * messages are the library's sentence with the provider's finish reason and a character count. The
+ * `schema_enforcement_failed` (alpha.146): `call()`'s own message quotes nothing; a consumer's own entry could. The three
+ * cap codes (`max_tokens_on_text_output`, `max_tokens_on_structured_output`, and alpha.148's
+ * `max_tokens_on_tool_call`) are not here: their messages are the library's sentence with the
+ * provider's finish reason and a character count or the names of the tools. The
  * failure row's own `error_message` column is not touched by this (it is as alpha.139 left it).
  */
 export const ANSWER_READING_MESSAGES: Readonly<Record<string, string>> = Object.freeze({

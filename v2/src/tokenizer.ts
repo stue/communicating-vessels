@@ -7,12 +7,17 @@
  * the system never touches the implementation directly.
  */
 
+import type { ModelProfile } from './profiles.js';
+
+/** The characters one token holds in the char-based estimate, for every model that does not say otherwise. */
+export const DEFAULT_CHARS_PER_TOKEN = 4;
+
 let tokenizerImpl: (text: string) => number = defaultCharBasedCounter;
 
 function defaultCharBasedCounter(text: string): number {
   if (!text) return 0;
   // ~4 chars/token is a defensible cross-provider average.
-  return Math.max(1, Math.ceil(text.length / 4));
+  return Math.max(1, Math.ceil(text.length / DEFAULT_CHARS_PER_TOKEN));
 }
 
 /**
@@ -42,6 +47,20 @@ export function countTokens(text: string): number {
   } catch {
     return defaultCharBasedCounter(text);
   }
+}
+
+/**
+ * alpha.148 (R4) — an estimate made at {@link DEFAULT_CHARS_PER_TOKEN}, said in
+ * the tokens of ONE model (`ModelProfile.charsPerToken`; absent = no change).
+ * For a comparison with a number the provider states in its own tokens. When the
+ * caller wired a tokenizer with {@link setTokenizer} the count is theirs, and it
+ * is returned as it came.
+ */
+export function tokensForModel(tokens: number, profile: Pick<ModelProfile, 'charsPerToken'>): number {
+  const chars = profile.charsPerToken;
+  if (tokenizerImpl !== defaultCharBasedCounter) return tokens;
+  if (typeof chars !== 'number' || !(chars > 0) || chars === DEFAULT_CHARS_PER_TOKEN) return tokens;
+  return Math.ceil((tokens * DEFAULT_CHARS_PER_TOKEN) / chars);
 }
 
 /**

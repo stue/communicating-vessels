@@ -533,6 +533,19 @@ export interface ModelProfile {
    * bundled value (`rowToProfile`).
    */
   maxInputTokens?: number;
+  /**
+   * alpha.148 (R4) — how many characters of prose one token of this model's
+   * tokenizer holds. ABSENT = 4, the figure every estimate of ours assumes
+   * (`tokenizer.ts`). Read through {@link tokensForModel} (`tokenizer.ts`) by
+   * the cache gate, which compares a cacheable prefix with
+   * `lowering.cache.minTokens`, a number in the provider's own tokens. Every
+   * other estimate (the window check, the scorer's price, `tokensIn`, the
+   * learning key, history folding) counts at 4 characters for every model.
+   * A tokenizer wired with `setTokenizer()` is taken at its word and this field
+   * is not applied. Rides the brain as `kgauto_models.chars_per_token`
+   * (migration 137); a NULL there keeps the bundled value (`rowToProfile`).
+   */
+  charsPerToken?: number;
   maxOutputTokens: number;
   maxTools: number;
   parallelToolCalls: boolean;
@@ -784,11 +797,40 @@ export function latencyTierOf(profile: ModelProfile): LatencyTier {
 // (L-073). Both fixed in alpha.2.
 // ─────────────────────────────────────────────────────────────────────────
 
+/**
+ * alpha.148 (R4) — characters per token on Anthropic's current tokenizer, for {@link ModelProfile.charsPerToken}.
+ *
+ * MEASURED on our own prose, not the page's figure: 2.8 is 4 (the characters-per-token every estimate of ours
+ * assumes) divided by 1.43, the median of billed input over our estimate on two models of this tokenizer
+ * (`claude-sonnet-5-5` 1.45 on 1,118 rows and 1.43 on 44; `claude-haiku-5-5` 1.35 on 204 and 1.44 on 41; 30 days
+ * back from 2026-12-29T19:41Z, surfaces with no tools and no images). The page's own figure is 2.5: "1M tokens is
+ * roughly 555k words or 2.5M Unicode characters on the current tokenizer (introduced with Claude Opus 4.7); models
+ * before it fit about 750k words in 1M tokens".
+ *
+ * WHICH ROWS: that sentence stands on EVERY Claude overview page, the old models' included, so the page a sentence
+ * is on does not say which tokenizer the model uses. The sentence itself does: Claude Opus 4.7 (released
+ * 2026-04-16) and what came after it. The twelve rows that carry this constant are the ones whose own page gives a
+ * release date on or after that day; `claude-opus-4-6` (2026-02-05), `claude-sonnet-4-6` (2026-02-17) and
+ * `claude-haiku-4-5` (2025-10-15) are before it and stay at the default. Pages read 2026-12-29T21:42Z,
+ * https://platform.claude.com/docs/en/models/<model>/overview, HTTP 200 each.
+ */
+const CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN = 2.8;
+
+/**
+ * alpha.148 (R1) — no `minTokens` here: the smallest prompt Anthropic caches differs by model (512 / 1,024 /
+ * 2,048 / 4,096), so each row says its own, read 2026-12-29T21:42Z in the table "Minimum prompt length" on
+ * https://platform.claude.com/docs/en/build-with-claude/prompt-caching (`#cache-limitations`):
+ *   512   Fable 5.2, 5.1, 5 · Opus 5.6, 5.5, 5 · Sonnet 5.6, 5.5 · Haiku 5.5
+ *   1,024 Opus 4.8 · Sonnet 5, 4.6
+ *   2,048 Opus 4.7
+ *   4,096 Opus 4.6 · Haiku 4.5
+ * A row that forgets is red in tests/alpha148-cache-minimums.test.ts. (was: `minTokens: 1024` for every row that
+ * did not override it, until alpha.148.)
+ */
 const ANTHROPIC_LOWERING_BASE = {
   system: { mode: 'inline' as const },
   cache: {
     strategy: 'cache_control' as const,
-    minTokens: 1024,
     discount: 0.1,
     ttlSeconds: 300,
   },
@@ -844,6 +886,7 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     verifiedAgainstDocs: '2026-06-21',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'legacy', // 2026-09-13 (alpha.111): the models overview lists Fable 5 under "Legacy models (still available)" since Fable 5.1 (2026-09-01); successor claude-fable-5-1. Was current s76 2026-07-25.
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (legacy)", Retirement "Not sooner than June 9, 2027"; the sidebar files it
@@ -886,6 +929,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // THINKING_TYPES_REJECTED's row. No thinkingOff. (was: rejects ['assistant_prefill'], until alpha.134.)
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512 },
       rejects: ['thinking_control', 'assistant_prefill'],
       // alpha.134 (Amendment C 3) — https://platform.claude.com/docs/en/build-with-claude/effort.md (read
       // 2026-11-15T06:46:00Z), section "Claude Fable 5 & Claude Mythos 5": "**Start with `high`, the default, for
@@ -940,6 +984,7 @@ const PROFILES_RAW: ModelProfile[] = [
     verifiedAgainstDocs: '2026-09-13',
     versionAdded: '2.0.0-alpha.111',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current',
     // alpha.132 — the provider's word, re-read 2026-11-11T23:32Z on this model's page: "**Legacy.**
     // Released September 1, 2026."; Status row "Active (legacy)", Retirement "Not sooner than
@@ -990,7 +1035,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // assistant_prefill until Amendment C.)
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
-      cache: { ...ANTHROPIC_LOWERING_BASE.cache, discount: 0.025 },
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.025 },
       rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
       // alpha.134 (R1) — no `thinkingOff`: https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row
       // "Claude Fable 5.1": `"enabled"`, `"between_tools"` and `"disabled"` each → "400 error" ("Thinking can't be
@@ -1061,6 +1106,7 @@ const PROFILES_RAW: ModelProfile[] = [
     id: 'claude-fable-5-2',
     verifiedAgainstDocs: '2026-11-11',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     // alpha.132 — 'preview', not 'current': `buildCostOrderedChain` (fallback.ts) admits every
     // `current` profile above the archetype floor, so 'current' would add this row to every
     // cost-mode chain and move four cost-mode heads (R1: no tier added, no head moved; the
@@ -1093,7 +1139,7 @@ const PROFILES_RAW: ModelProfile[] = [
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
       // cache read $0.20 = 0.025 × $8 (PR footnote 1: "0.025x the base input price")
-      cache: { ...ANTHROPIC_LOWERING_BASE.cache, discount: 0.025 },
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.025 },
       rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
       // alpha.134 (R1) — no `thinkingOff`: https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row
       // "Claude Fable 5.2": `"enabled"`, `"between_tools"` and `"disabled"` each → "400 error" ("Thinking can't be
@@ -1139,6 +1185,7 @@ const PROFILES_RAW: ModelProfile[] = [
     id: 'claude-opus-4-8',
     verifiedAgainstDocs: '2026-06-21',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'legacy', // s76 2026-07-25: docs list as LEGACY (Opus 5 generation is current).
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (legacy)", Retirement "Not sooner than May 28, 2027"; the sidebar files it
@@ -1175,7 +1222,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // model that supports effort defaults to `high`"; "Claude 4.7 and later models support both levels" (`max` and `xhigh`).
     // Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at `medium`, `xhigh` and `max`.
     // `verifiedAgainstDocs` is not moved: prices and limits were not read.
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
+    lowering: { ...ANTHROPIC_LOWERING_BASE, cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 1024 }, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
     recovery: [
       {
         signal: 'rate_limit',
@@ -1249,6 +1296,7 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     verifiedAgainstDocs: '2026-07-25',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current',
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (legacy)", Retirement "Not sooner than July 24, 2027"; the sidebar files it
@@ -1304,6 +1352,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // (was: rejects ['thinking_control', 'sampling_params'], until alpha.133.)
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512 },
       // alpha.134 (R1) — https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row "Claude Opus 5": `"enabled"`
       // with `budget_tokens` → "400 error", `"between_tools"` → "400 error", `"disabled"` → "Thinking off at `high` effort or below".
       // `disabled` is accepted, so `thinking_control` (which means BOTH disabled and enabled are 400s)
@@ -1382,12 +1431,13 @@ const PROFILES_RAW: ModelProfile[] = [
     // in this block: scripts/check-model-releases.mjs pairs the two with a
     // regex that stops at one, and an unpaired id reads as unregistered.)
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current',
-    // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
-    // "Active (latest)", Retirement "Not sooner than September 22, 2027").
-    // The deprecations table (…/about-claude/model-deprecations, same day) lists
-    // `claude-opus-5-5` as Current state Active with the same floor.
-    providerLifecycle: { status: 'active', readOn: '2026-11-02', url: 'https://platform.claude.com/docs/en/models/opus-5-5/overview', retirementFloor: '2027-09-22' },
+    // alpha.148 (fix pass 1) — the provider's word, read 2026-12-30T20:27Z on this model's page: "**Legacy.** Released
+    // September 22, 2026." (line 7 of its `.md`), Status row "Active (legacy)", Retirement "Not sooner than September 22,
+    // 2027". `status` above stays 'current': a page's word moves no chain. The word had to be right, since the stale-model
+    // line names no model its provider calls legacy. (was: 'active', read 2026-11-02, "Active (latest)", until alpha.148.)
+    providerLifecycle: { status: 'legacy', readOn: '2026-12-30', url: 'https://platform.claude.com/docs/en/models/opus-5-5/overview', retirementFloor: '2027-09-22' },
     // alpha.124 — read 2026-10-24 on https://platform.claude.com/docs/en/models/opus-5-5/overview — the page says 'Input → output: Text and images → text'.
     inputModalities: ['text', 'image'],
     maxContextTokens: 1_000_000,
@@ -1408,7 +1458,7 @@ const PROFILES_RAW: ModelProfile[] = [
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
       // cache read is 5% of input on Opus 5.5 (pricing footnote 2)
-      cache: { ...ANTHROPIC_LOWERING_BASE.cache, discount: 0.05 },
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
       rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
       // alpha.134 (R1) — no `thinkingOff`: https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row
       // "Claude Opus 5.5": `"enabled"`, `"between_tools"` and `"disabled"` each → "400 error" ("Thinking can't be
@@ -1461,8 +1511,11 @@ const PROFILES_RAW: ModelProfile[] = [
     // stamped one in the archetype-less family head); registered at 2.0.0-alpha.145. (No closing brace may sit
     // between `id` and `provider` in this block: scripts/check-model-releases.mjs.)
     id: 'claude-opus-5-6', // OV "Model IDs", row "Claude API", 2026-12-25
-    verifiedAgainstDocs: '2026-12-25',
+    // alpha.148 (R8) — https://platform.claude.com/docs/en/models/opus-5-6/overview read whole, 2026-12-29T21:42Z: $4 / $20, writes $5 and $8, reads $0.20,
+    // batch at half, 1M context, 128K out, text and images in, effort `medium`. Each is as below. (was: '2026-12-25')
+    verifiedAgainstDocs: '2026-12-29',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     // 'preview', not 'current': `buildCostOrderedChain` (fallback.ts) admits every `current` profile above the
     // archetype floor, and `current` is what the family resolver reads. 'preview' keeps the row out of every
     // chain, cost mode and family head; an explicit `ir.models` entry reaches it (see claude-fable-5-2).
@@ -1493,7 +1546,7 @@ const PROFILES_RAW: ModelProfile[] = [
       // discount — PR footnote 2, 2026-12-25: "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude
       // Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
       // minTokens — https://platform.claude.com/docs/en/models/opus-5-6/migration-guide, 2026-12-25: "The minimum
-      // cacheable prompt drops to 512 tokens" (the 5.5 row carries the base 1,024).
+      // cacheable prompt drops to 512 tokens" (so does the 5.5 row since alpha.148; it read 1,024 before).
       cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
       // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
       // "Thinking types by model", row "Opus 5.6": no `thinking` field → "Adaptive", `"adaptive"` → "Adaptive",
@@ -1536,6 +1589,7 @@ const PROFILES_RAW: ModelProfile[] = [
     id: 'claude-opus-4-7',
     verifiedAgainstDocs: '2026-08-14',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'legacy', // s76 2026-07-25: docs list as LEGACY (Opus 5 is current). Bundle said current while the brain already said legacy — the two disagreed.
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (legacy)", Retirement "Not sooner than April 16, 2027"; the sidebar files it
@@ -1572,7 +1626,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // model that supports effort defaults to `high`"; "Claude 4.7 and later models support both levels" (`max` and `xhigh`).
     // Measured by the seat 2026-12-26T07:21:23Z on this id: 200 at `medium`, `xhigh` and `max`.
     // `verifiedAgainstDocs` is not moved: prices and limits were not read.
-    lowering: { ...ANTHROPIC_LOWERING_BASE, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
+    lowering: { ...ANTHROPIC_LOWERING_BASE, cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 2048 }, rejects: ['assistant_prefill'], effort: { field: 'output_config.effort', default: 'high', max: 'max' } },
     recovery: [
       {
         signal: 'rate_limit',
@@ -1646,6 +1700,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // `verifiedAgainstDocs` is not moved: prices and limits were not read.
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 4096 },
       rejects: ['assistant_prefill'],
       effort: { field: 'output_config.effort', default: 'high', max: 'max', levels: ['low', 'medium', 'high', 'max'] },
     },
@@ -1721,6 +1776,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // `verifiedAgainstDocs` is not moved: prices and limits were not read.
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 1024 },
       rejects: ['assistant_prefill'],
       effort: { field: 'output_config.effort', default: 'high', max: 'max', levels: ['low', 'medium', 'high', 'max'] },
     },
@@ -1797,7 +1853,7 @@ const PROFILES_RAW: ModelProfile[] = [
     //   "Batch processing" row "Claude Haiku 4.5": $0.50 / $2.50 / MTok).
     costCacheWritePer1m: { fiveMinute: 1.25, oneHour: 2 },
     costBatchPer1m: { input: 0.5, output: 2.5 },
-    lowering: ANTHROPIC_LOWERING_BASE,
+    lowering: { ...ANTHROPIC_LOWERING_BASE, cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 4096 } },
     recovery: [
       { signal: 'rate_limit', action: 'escalate', reason: '429 — escalate to Sonnet' },
     ],
@@ -1875,6 +1931,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // stops at one.)
     versionAdded: '2.0.0-alpha.136',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current',
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (latest)", Retirement "Not sooner than October 7, 2027").
@@ -5124,6 +5181,7 @@ const PROFILES_RAW: ModelProfile[] = [
     ],
     verifiedAgainstDocs: '2026-08-14',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current', // s76 2026-07-25: GA per docs; was preview.
     // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
     // "Active (legacy)", Retirement "Not sooner than June 30, 2027"; the sidebar files it
@@ -5179,6 +5237,7 @@ const PROFILES_RAW: ModelProfile[] = [
     // (was: rejects ['thinking_control', 'sampling_params'], until alpha.133.)
     lowering: {
       ...ANTHROPIC_LOWERING_BASE,
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 1024 },
       // alpha.134 (R1) — https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row "Claude Sonnet 5": `"enabled"`
       // with `budget_tokens` → "400 error", `"between_tools"` → "400 error", `"disabled"` → "Thinking off" (no effort condition in the cell).
       // `disabled` is accepted, so `thinking_control` (which means BOTH disabled and enabled are 400s)
@@ -5253,12 +5312,15 @@ const PROFILES_RAW: ModelProfile[] = [
     // stamp)", until alpha.136 — the stamp now follows a measurement, not the registration.)
     versionAdded: '2.0.0-alpha.136',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     status: 'current',
-    // alpha.126 — the provider's word, read 2026-11-02 on this model's page (Status row
-    // "Active (latest)", Retirement "Not sooner than September 28, 2027").
-    // The deprecations table (…/about-claude/model-deprecations, same day) lists
-    // `claude-sonnet-5-5` as Current state Active with the same floor.
-    providerLifecycle: { status: 'active', readOn: '2026-11-02', url: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', retirementFloor: '2027-09-28' },
+    // alpha.148 (R5) — the provider's word, read 2026-12-29T21:42Z on this model's page: "**Legacy.** Released
+    // September 28, 2026." (line 7 of its `.md`), Status row "Active (legacy)" (78), Retirement "Not sooner than
+    // September 28, 2027" (80). The deprecations table (…/about-claude/model-deprecations, line 88, same hour) lists
+    // `claude-sonnet-5-5` as Active with the same floor. `status` above stays 'current': a page's word moves no
+    // chain, and no golden run has measured a successor. (was: 'active', read 2026-11-02, "Active (latest)", until
+    // alpha.148.)
+    providerLifecycle: { status: 'legacy', readOn: '2026-12-29', url: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', retirementFloor: '2027-09-28' },
     // alpha.124 — read 2026-10-24 on https://platform.claude.com/docs/en/models/sonnet-5-5/overview — the page says 'Input → output: Text and images → text'.
     inputModalities: ['text', 'image'],
     maxContextTokens: 1_000_000,
@@ -5295,7 +5357,7 @@ const PROFILES_RAW: ModelProfile[] = [
       // and refreshes on Claude Opus 5.5 and Claude Sonnet 5.5 are priced at 0.05x
       // the base input price." (was: the base 0.1 — $0.20 — from the 2026-10-06
       // read, until 2026-10-25.)
-      cache: { ...ANTHROPIC_LOWERING_BASE.cache, discount: 0.05 },
+      cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
       rejects: ['thinking_control', 'forced_tool_choice', 'sampling_params', 'assistant_prefill'],
       // alpha.134 (R1) — https://platform.claude.com/docs/en/build-with-claude/thinking.md (read 2026-11-15T06:45:59Z), per-model table row "Claude Sonnet 5.5":
       // `"enabled"` → "400 error", `"disabled"` → "400 error" (so `thinking_control` stays listed),
@@ -5357,8 +5419,11 @@ const PROFILES_RAW: ModelProfile[] = [
     // registered at 2.0.0-alpha.145. (No closing brace may sit between `id` and `provider` in this block:
     // scripts/check-model-releases.mjs.)
     id: 'claude-sonnet-5-6', // OV "Model IDs", row "Claude API", 2026-12-25
-    verifiedAgainstDocs: '2026-12-25',
+    // alpha.148 (R8) — https://platform.claude.com/docs/en/models/sonnet-5-6/overview read whole, 2026-12-29T21:42Z: $2 / $10, writes $2.50 and $4, reads $0.10,
+    // batch at half, 1M context, 128K out, text and images in, effort `medium`. Each is as below. (was: '2026-12-25')
+    verifiedAgainstDocs: '2026-12-29',
     provider: 'anthropic',
+    charsPerToken: CURRENT_CLAUDE_TOKENIZER_CHARS_PER_TOKEN,
     // 'preview', not 'current' — see claude-opus-5-6: no chain, cost mode or family head reads it; an explicit
     // `ir.models` entry reaches it.
     status: 'preview',
@@ -5388,7 +5453,7 @@ const PROFILES_RAW: ModelProfile[] = [
       // discount — PR footnote 2, 2026-12-25: "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude
       // Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
       // minTokens — https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide, 2026-12-25: "The minimum
-      // cacheable prompt drops from 1,024 … to 512 tokens" (the 5.5 row carries the base 1,024).
+      // cacheable prompt drops from 1,024 … to 512 tokens" (so does the 5.5 row since alpha.148; it read 1,024 before).
       cache: { ...ANTHROPIC_LOWERING_BASE.cache, minTokens: 512, discount: 0.05 },
       // alpha.145 — read 2026-12-25 on https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration,
       // "Thinking types by model", row "Sonnet 5.6": no `thinking` field → "Adaptive", `"adaptive"` → "Adaptive",

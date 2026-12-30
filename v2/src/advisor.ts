@@ -64,6 +64,7 @@ import {
 import {
   advisorRulePromoteReady,
   advisorRuleConsumerOnStaleModel,
+  advisorRulePinnedModelRetirement,
   advisorRuleCrossFamilyFit,
   advisorRuleBlockedModelDrift,
   advisorRulePreferredBlockedOverlap,
@@ -392,9 +393,12 @@ export function runAdvisor(
   // alpha.126 — consumer-on-stale-model also reads the SELECTED model's own
   // profile (the provider's lifecycle word, or kgauto's `status`), which needs
   // no appId and no brain; its cron-findings path keeps its own appId gate
-  // inside. Still silent under posture='locked'.
+  // inside. alpha.148 (R6) — under posture='locked' it says the provider's word
+  // and date as a fact, with no advice. (was: silent there, until alpha.148.)
   if (policy?.posture !== 'locked') {
     out.push(...advisorRuleConsumerOnStaleModel(ir, { selectedModelId: profile.id }));
+  } else {
+    out.push(...advisorRulePinnedModelRetirement({ selectedModelId: profile.id }));
   }
   // alpha.43 — cross-family-fit positive advisor. NO appId gate (the
   // archetype-fit table is family-architectural, not consumer-scoped) and

@@ -442,7 +442,10 @@ export interface CompilePolicy {
    *
    *   - `'locked'`    — compliance/contract/brand-promise. Caller passes
    *                     exactly one model; no fallback is desired. kgauto
-   *                     never walks the chain.
+   *                     never walks the chain, and makes no recommendation.
+   *                     Facts are still said: alpha.148, a retirement the
+   *                     provider has announced or dated for the pinned model
+   *                     (`consumer-on-stale-model`, with no advice in it).
    *   - `'preferred'` — user-selected primary, fallback chain as safety
    *                     net. On 429/5xx, walk the chain and surface
    *                     `fellOverFrom` so the consumer can show "Claude
@@ -1396,6 +1399,12 @@ export interface NormalizedTokens {
 export interface ToolCall {
   id: string;
   name: string;
+  /**
+   * The arguments the model wrote, parsed. `{}` is a call with no arguments, and
+   * only that (alpha.148, R2): a call that was cut at the output cap, or whose
+   * arguments do not parse, is never handed on. Its attempt fails with
+   * `max_tokens_on_tool_call` and the chain walks.
+   */
   args: Record<string, unknown>;
 }
 
@@ -1841,6 +1850,9 @@ export interface CallOptions {
    * alpha.138 — with `lengthIsFailure` on, a text answer cut at the cap
    * (`max_tokens_on_text_output`) is retried exactly as a structured
    * truncation is, under the same bounds and the same alpha.137 rule.
+   *
+   * alpha.148 — so is a tool call that was cut (`max_tokens_on_tool_call`). One
+   * whose arguments do not parse though nothing was cut is re-sent unchanged.
    */
   sameModelRetry?: boolean;
   /**
@@ -1910,6 +1922,14 @@ export interface CallOptions {
 export interface CallAttempt {
   model: string;
   status: 'success' | 'retryable' | 'terminal';
+  /**
+   * What happened to THIS attempt, absent on a success. The attempts are the
+   * trail and each keeps its own: one that never left the process is here too
+   * (`compile_error`, where the cost ceiling or the size check drops the model;
+   * `auth_inferred` / `billing_exhausted_inferred`, where its provider had
+   * already failed; `aborted`). So the last attempt's code is not always
+   * `CallError.lastErrorCode`, which is about the last model that was tried.
+   */
   errorCode?: string;
   message?: string;
   /**
@@ -1946,13 +1966,14 @@ export interface CallAttempt {
   /**
    * alpha.138 (R1) — on a `max_tokens_on_text_output` row (`lengthIsFailure`):
    * the text the model wrote before the cap cut it, verbatim — the empty string
-   * when it wrote none (a thinking model at a small cap). Absent on every
-   * other row.
+   * when it wrote none (a thinking model at a small cap). alpha.148 (R2) — and
+   * on a `max_tokens_on_tool_call` row: the text the model wrote beside its tool
+   * calls, never the calls. Absent on every other row.
    */
   truncatedText?: string;
   /**
-   * On a `max_tokens_on_text_output` row, beside `truncatedText`, and on a
-   * `refusal` row (alpha.146): the usage the provider returned for the cut
+   * On a `max_tokens_on_text_output` or `max_tokens_on_tool_call` row, beside
+   * `truncatedText`, and on a `refusal` row (alpha.146): the usage the provider returned for the cut
    * answer, which it billed, or reported for the refused one, billed or not:
    * Anthropic does not bill some refusals that come before any output, and no
    * field says so. The same counts as
@@ -1962,7 +1983,7 @@ export interface CallAttempt {
    */
   tokens?: { input: number; output: number; cached?: number; thinking?: number };
   /**
-   * Beside `tokens`, on the same two kinds of row: the model id the
+   * Beside `tokens`, on the same three kinds of row: the model id the
    * provider reported for that answer, as `CallResult.servedModel` gives it for
    * a served one. Absent where the provider reported none, and on every other row.
    */
@@ -2115,7 +2136,9 @@ export interface CallResult {
    *   - `structured_output_parse_failed`  — the model emitted non-JSON ⇒ its
    *     declared `structuredOutput` capability is wrong for this shape.
    *     (alpha.146: `schema_enforcement_failed`, the provider's own word for an
-   *     output that missed the schema you sent, is a third code under `'cliff'`.)
+   *     output that missed the schema you sent, is a third code under `'cliff'`;
+   *     alpha.148: `max_tokens_on_tool_call`, a tool call that was cut at the cap or
+   *     whose arguments do not parse, is a fourth.)
    *
    * The code was already computed in `attempts[]` and thrown away at record
    * time, so a surface could accumulate a dozen identical `'cliff'` rows that
@@ -2236,8 +2259,22 @@ export class InputModalityError extends Error {
 }
 
 export class CallError extends Error {
+  /** The trail: one row per attempt, in order, each with its own `errorCode`. */
   readonly attempts: CallAttempt[];
+  /**
+   * Why the call failed; the field to read first. It is the code of the last
+   * model that was tried, and an attempt skipped after it (`compile_error`, a
+   * provider that had already failed, an abort between attempts) does not
+   * replace it: a refusal followed by a model the cost ceiling drops reads
+   * `refusal` here and `compile_error` on the last attempt. One exception: when
+   * a model answers 400 to a thinking block and building its second request,
+   * without the blocks, throws, `compile_error` is what is left here. Where no
+   * model was tried at all it is a reason of kgauto's own
+   * (`no_reachable_models`, `all_blocked_by_policy`,
+   * `no_target_on_parts_provider`), or `auth` for a provider whose key is missing.
+   */
   readonly lastErrorCode?: string;
+  /** The HTTP status that came with `lastErrorCode`; 0 where the request got no answer. */
   readonly lastStatus?: number;
   /**
    * alpha.138 (R2) — the changes `call()` made to the chain before the first
